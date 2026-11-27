@@ -79,6 +79,8 @@ Wait for the user's response before proceeding.
 
 ### Step 3 — Isolate Root Cause
 
+**First, if this cycle already has failed attempts** — earlier debug logs for this slug in `docs/devflow/debug-logs/` (`-debug.md`, `-debug-r{N}.md`), or an `implement_debug` count above zero — read them before forming a hypothesis, and apply the premise rule of Step 5 now, before the first fix of this invocation: name the premise each failed attempt rested on; when two share one, test it before proposing a fix on it. An older log with no recorded premise gets one inferred from its root cause and fix, marked *inferred* in the Attempts table. This applies whether the earlier attempts were yours or another agent's.
+
 Systematic analysis in order:
 1. Read the failing code — what it's supposed to do.
 2. Read the test — what's expected.
