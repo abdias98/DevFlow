@@ -1,6 +1,6 @@
 # DevFlow Engineering Standards: Error Handling (Technology-Agnostic)
 
-> **Version:** 1.4.1 | **Last Updated:** 2026-10-12
+> **Version:** 1.5.0 | **Last Updated:** 2026-11-26
 
 > **Note on examples:** All exception types, result wrappers, and code fragments are illustrative. Replace them with the actual error model, libraries, and conventions of the detected stack.
 
@@ -11,7 +11,7 @@ Apply these principles to all code you design, generate, or review that can fail
 - **What:** Detect invalid state at the earliest point and stop, rather than continuing on bad data.
 - **DO:**
   - Validate preconditions and inputs at the boundary and raise immediately when they are violated.
-  - Make illegal states unrepresentable where the type system allows (non-null, value objects, enums) so whole error classes cannot occur.
+  - Make illegal states unrepresentable where the type system allows (non-null, value objects, enums) so whole error classes cannot occur — the design-time decision of which states those are belongs to `clean-architecture.md §12`.
   - Treat a partially-applied operation as a failure, not a partial success.
 - **DON'T:**
   - Continue executing with `null`/default/sentinel values hoping the problem resolves itself downstream.
@@ -108,6 +108,7 @@ When reviewing, verify:
 - [ ] Resources are released on every path (success and failure); multi-step state changes are atomic or compensated (§6).
 - [ ] Exceptions are reserved for exceptional conditions, not used for ordinary control flow (§7).
 - [ ] Retries apply only to idempotent operations, are bounded, and use backoff (§8).
+- [ ] Every compiler, type-checker or linter suppression the diff adds names the exact diagnostic and the reason, uses the self-expiring form where the tool has one, and no threshold or rule was loosened to pass the change (§15).
 
 ## 10. Severity Classification
 
@@ -116,9 +117,9 @@ Use when raising findings in code review or the Validation Gate. Always cite thi
 | Severity | Triggers |
 |----------|---------|
 | 🔴 **BLOCK** | Empty catch / catch-and-continue that discards the error — no log, no rethrow (§2); raw stack trace, exception message, or internal detail returned to an external caller (§5); failure path leaves a resource leaked or data in an inconsistent/partially-written state (§6) |
-| 🟡 **WARN** | Catching the base/broadest error type to handle, without rethrow (§3); catching without narrowing an `unknown` value before use in stacks with no typed catch (§3); wrapping an error without chaining the original cause (§3); infrastructure error leaking raw across a layer boundary (§4); exceptions used for ordinary control flow (§7); unbounded or backoff-less retry (§8); retrying without an idempotency guard — judged under the canonical rule in `concurrency.md` §5 and recorded there, never as a second BLOCK here for this retry rule (§8); `panic`/`unwrap` on a recoverable input, I/O, or remote-call failure path (§8); continuing with a default/sentinel after a failure instead of failing fast (§1); a failure during cleanup/rollback itself is neither logged nor chained, silently losing either the original or the cleanup error (§6) |
+| 🟡 **WARN** | Catching the base/broadest error type to handle, without rethrow (§3); catching without narrowing an `unknown` value before use in stacks with no typed catch (§3); wrapping an error without chaining the original cause (§3); infrastructure error leaking raw across a layer boundary (§4); exceptions used for ordinary control flow (§7); unbounded or backoff-less retry (§8); retrying without an idempotency guard — judged under the canonical rule in `concurrency.md` §5 and recorded there, never as a second BLOCK here for this retry rule (§8); `panic`/`unwrap` on a recoverable input, I/O, or remote-call failure path (§8); continuing with a default/sentinel after a failure instead of failing fast (§1); a failure during cleanup/rollback itself is neither logged nor chained, silently losing either the original or the cleanup error (§6); a suppression added without the diagnostic's code or without a reason, a blanket file-level or untyped suppression, a cast or escape-hatch type used to silence the type checker, or a linter/quality-gate rule loosened in the same change it lets pass (§15) |
 
-| 🟢 **INFO** | Generic error message could be more actionable (§5); expected outcome modeled as a thrown exception where a result type would read better (§7); missing correlation ID in the surfaced error (§5) |
+| 🟢 **INFO** | Generic error message could be more actionable (§5); expected outcome modeled as a thrown exception where a result type would read better (§7); missing correlation ID in the surfaced error (§5); a justified suppression that could use the tool's self-expiring form instead (§15) |
 
 ## 11. Applying This Standard with a Limited Scope
 
@@ -154,6 +155,7 @@ Before marking a task done:
 - [ ] A failure halfway through leaves no partial write visible to readers (§6).
 - [ ] Retries run only on idempotent operations, with a cap and backoff (§8).
 - [ ] No external response carries a stack trace or internal message (§5).
+- [ ] I silenced no diagnostic to get through the lint/typecheck gate — or each suppression names its code and reason (§15).
 
 ## 14. Fail-Fast vs. Result/Optional Decision
 
@@ -171,3 +173,17 @@ Before marking a task done:
 - **DON'T:**
   - Return `null` or a sentinel for NotFound in one function and raise NotFoundError for the same case in another — pick one per operation and document it.
   - Raise for expected lookup absence on a hot path where catching costs more than branching — prefer the Optional return there.
+
+## 15. Suppressed Diagnostics
+
+- **What:** A compiler error, type error or lint warning is the toolchain reporting a possible defect. Silencing it without saying which one and why is the static-analysis form of swallowing an error (§2): the next reader cannot tell whether it was a false positive or a real problem left in place.
+- **Basis and evidence:** the tools' own guidance — TypeScript's `@ts-expect-error` reports itself once nothing is suppressed (TypeScript 3.9 release notes); typescript-eslint's recommended `ban-ts-comment` bans `@ts-ignore` and requires a description on `@ts-expect-error`; ESLint restricts inline disabling to cases "with a clear and valid reason", given after `--`, and reports unused disable directives; mypy's `type: ignore[code]` limits a suppression to one error code; Rust's lint attributes take a `reason` and `#[expect]` fires when nothing is suppressed — **consensus**. Empirically, 50.8% of 7,357 suppressions in 46 Python projects did not affect any warning (Hu, Wang, Rubin & Pradel, FSE 2025), and many suppressions add technical debt (Liargkovas, Panourgia & Spinellis, 2023, preprint) — **moderate**.
+- **DO:**
+  - Fix the diagnostic. Suppress only when it is a false positive or a deliberate, understood exception.
+  - Suppress the narrowest thing: the one diagnostic code, on the one line (`eslint-disable-next-line <rule> -- <reason>`, `type: ignore[<code>]`, `#[expect(<lint>, reason = "...")]`).
+  - Prefer the form that fails once it suppresses nothing, so a stale suppression is removed instead of hiding a future error.
+  - State the reason next to the suppression — the false positive, the upstream bug, the intended exception.
+- **DON'T:**
+  - Use a blanket suppression (`@ts-ignore`, bare `# type: ignore`, a file-level `eslint-disable`, a broad `@SuppressWarnings`) or an escape-hatch type or cast (`any`, `as unknown as T`, `Object`) to make an error disappear.
+  - Loosen the linter configuration, the type checker's strictness or a quality-gate threshold in the same change it lets through — a configuration change is its own decision, reviewed on its own.
+

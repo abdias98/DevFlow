@@ -49,8 +49,10 @@ Validated by: **Architect** (before Step 5 — save)
 
 - [ ] **Spec Digest** present — 10-20 line structured summary (components, data flow, key decisions, risk, test strategy, API/UI changes)
 - [ ] **Context** section present — explains the business problem
+- [ ] **Design Fit** section present — one `**Verdict:** fits` or `**Verdict:** needs-restructure` line; if restructuring, the target, the preparatory-refactor steps and what they remove (`design-principles.md §13`)
 - [ ] **Architecture** section present — high-level design with data flow
-- [ ] **Data Structures** section present — definitions with code snippets (stack-specific terminology)
+- [ ] **Domain Glossary** section present — term, definition, name in code; or exactly `N/A — no new domain terms` (`clean-architecture.md §12`)
+- [ ] **Data Structures** section present — definitions with code snippets (stack-specific terminology), the illegal states the model prevents and the parse point of outside data (`clean-architecture.md §12`, `§13`)
 - [ ] **Reusability Decisions** table present — at least 1 row (can be "None — new component")
 - [ ] **Impact Analysis** present — dependents/dependencies from `devflow-ctl scope impact` for each modified existing component, or "N/A — no existing components modified"
 - [ ] **State & Interaction Matrix** present — for every stateful unit, states × events → observable expected result with a source per row, covering the Transition Prompts the unit can exhibit; or exactly `N/A — stateless: {reason}` (`shared/behavior-scenarios.md`)

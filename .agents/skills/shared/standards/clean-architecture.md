@@ -1,6 +1,6 @@
 # DevFlow Engineering Standards: Clean Architecture (Technology-Agnostic)
 
-> **Version:** 2.4.1 | **Last Updated:** 2026-10-12
+> **Version:** 2.5.0 | **Last Updated:** 2026-11-26
 
 > **Note on examples:** All code-like fragments and tool references are illustrative. Replace them with the actual libraries, frameworks, and naming conventions of the detected stack.
 
@@ -102,6 +102,8 @@ When reviewing, verify:
 - [ ] Controllers/Adapters only translate; no `if` statements that represent business rules.
 - [ ] External service boundaries have clear contracts (interface definitions in Application).
 - [ ] New functionality follows feature‑folder organization.
+- [ ] Code names match the spec's Domain Glossary — one term per concept — and a state the spec declared impossible cannot be constructed (§12).
+- [ ] Outside data is parsed into a domain type once, where it enters, and inner code accepts that type instead of re-checking raw values; business rules run without I/O (§13).
 
 ## 7. Severity Classification
 
@@ -110,8 +112,8 @@ Use when raising findings in code review or the Validation Gate. Always cite thi
 | Severity | Triggers |
 |----------|---------|
 | 🔴 **BLOCK** | Dependency Rule violation — inner layer (Domain or Use Case) imports from outer layer (HTTP framework, ORM, DB driver) (§1); ORM entity returned directly from API endpoint or passed to UI (§3); SQL or DB queries written inside Use Cases or Domain Entities (§2); domain exception that inherits from a framework-specific base class (§3) |
-| 🟡 **WARN** | Controller contains `if/else` logic that represents a business rule (§2); Use Case catches exceptions without translating them to domain exceptions (§2); adapter/gateway contains business logic instead of pure translation (§2); feature-folder structure not followed when adding new feature to a large project (§4) |
-| 🟢 **INFO** | Missing DTO for an internal endpoint with no public consumers yet (§2); architecture spec not updated after a folder/module structure change (§4); logging abstraction missing in domain layer — direct infrastructure logger used (§4) |
+| 🟡 **WARN** | Controller contains `if/else` logic that represents a business rule (§2); Use Case catches exceptions without translating them to domain exceptions (§2); adapter/gateway contains business logic instead of pure translation (§2); feature-folder structure not followed when adding new feature to a large project (§4); one glossary concept under two names in the diff, or a state the spec declared impossible that the model still lets code construct (§12); business-rule code that performs I/O directly where the project separates layers (§13) |
+| 🟢 **INFO** | Missing DTO for an internal endpoint with no public consumers yet (§2); architecture spec not updated after a folder/module structure change (§4); logging abstraction missing in domain layer — direct infrastructure logger used (§4); a new domain term with no glossary entry (§12); inner code re-validating a value already parsed at the boundary (§13) |
 
 ## 8. Applying This Standard with a Limited Scope
 
@@ -149,6 +151,8 @@ The spec's **Architecture** and **Data Structures** sections are where these are
 - **Boundary data** — the DTOs that cross the API or UI boundary, and confirmation that no persistence entity crosses it (§3).
 - **Where validation lives** — request shape in the controller, business invariants in entities and value objects (§3).
 - **Cross-cutting attachment** — transaction boundaries, unit of work, logging and authorization hooks, and the layer each is attached in (§4).
+- **Domain language and illegal states** — the glossary of the terms the feature introduces or changes, and the states the model makes impossible to construct (§12).
+- **Parse point** — for each entry of outside data, where it is parsed into a domain type and which type the inner code receives (§13).
 - **Testability per layer** — which layers are tested without mocks, with mocked ports, or against real infrastructure (§5).
 
 ## 10. Implementation Self-Check
@@ -160,9 +164,36 @@ Before marking a task done:
 - [ ] No ORM or persistence entity is returned from an endpoint or handed to the UI (§3).
 - [ ] No domain exception extends a framework or transport-specific base type (§3).
 - [ ] Entities are tested with no mocks, and use cases with their ports mocked (§5).
+- [ ] Every name I introduced matches the spec's glossary, and no constructor or factory accepts a state the spec declared impossible (§12).
+- [ ] Outside data is parsed once at its entry point, and the business rules I wrote take domain types and do no I/O (§13).
 
 ## 11. Boundary Validation and Structure Decisions — Resolutions C2/C3
 
-- C2 — Validación en borde (shape) + invariante en dominio — AMBAS: request shape is checked at the adapter boundary and business invariants live in entities and value objects; neither replaces the other — see `security.md` §1 and §3 above.
+- C2 — Validación en borde (shape) + invariante en dominio — AMBAS: request shape is checked at the adapter boundary and business invariants live in entities and value objects; neither replaces the other — see `security.md` §1 and §3 above. What the boundary checks, it hands inward already parsed into a domain type (§13).
 - C3 — Layered vs Feature-based vs Hexagonal for the application boundary: the canonical decision criteria live in `project-design.md` §2; the application feature grouping in §4 is that decision applied, not a rival rule.
 - ORM-entity exception to the §3 and §7 BLOCK: prototype, internal admin, or BFF with an identical recorded DTO mapping for persistence entities, documented with expiry in the spec; public or versioned APIs never qualify.
+
+## 12. Domain Model & Language
+
+- **What:** When the code names things differently from the people who own the problem, every conversation needs translation, and the translations drift. When the model can represent states the domain forbids, every function must defend against them.
+- **Basis and evidence:** ubiquitous language — use the model as the backbone of a language the team uses relentlessly in conversation and in code; a change in the language is a change to the model (Evans, *Domain-Driven Design*, ch. 2; *Domain-Driven Design Reference*, 2015) — **consensus**. The spec's glossary is DevFlow's way of writing that language down; Evans does not prescribe a glossary. "Make illegal states unrepresentable" (Minsky, *Effective ML Revisited*, Jane Street, 2011) — **consensus**.
+- **DO:**
+  - Name types, functions and modules with the terms of the spec's Domain Glossary; one concept, one name, across code, tests and messages. When the language changes, rename the code with it.
+  - Shape domain types so that a state the domain forbids cannot be built: a sum type or enum instead of several booleans that must agree, a value object whose constructor rejects invalid values, required fields instead of optional ones that are "always set in practice". `error-handling.md §1` applies the same idea to failures in implementation.
+  - Leave code that is already clear and local as it is — remodeling it for purity is a separate change with its own justification.
+- **DON'T:**
+  - Introduce a synonym for an existing domain concept (`client` beside `customer`), or reuse one name for two concepts.
+  - Model a lifecycle as independent flags (`isPaid`, `isShipped`, `isCancelled`) that allow combinations the domain forbids.
+
+## 13. Parse at the Boundary, Trust Inside; Pure Core
+
+- **What:** Validation that answers only "is this acceptable?" leaves the data as raw as before, so the next function has to ask again — or forgets to. Parsing answers the same question by producing a more precise type, and the type carries the proof inward.
+- **Basis and evidence:** "Parse, don't validate" — a parser consumes less-structured input and produces more-structured output; push the burden of proof upward as far as possible, but no further (King, 2019) — **consensus**. *Functional Core, Imperative Shell* (Bernhardt, Destroy All Software, 2012) and the separate talk *Boundaries* (SCNA 2012): pure logic in the core, I/O in a thin shell with few conditionals, simple values between them — **consensus**.
+- **DO:**
+  - Convert outside data (request, file, message, environment, third-party response) into a domain type once, where it enters — the same point `security.md §1` validates it — and pass that type inward.
+  - Let inner code take the parsed type and trust it; a function that needs a non-empty list or a positive amount says so in its parameter type when the language allows.
+  - Keep business rules in functions that take values and return values, and keep reading, writing and calling out in the thin layer around them, so the rules are testable without doubles (§5).
+- **DON'T:**
+  - Re-validate the same raw value at several depths "to be safe" — it spreads one rule across many places, and they drift (`design-principles.md §1`).
+  - Read "trust inside" as "skip validation": outside data is still validated at the boundary (`security.md §1`); what changes is that the result is a type, not a boolean.
+

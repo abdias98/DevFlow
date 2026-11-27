@@ -133,8 +133,9 @@ Follow the [exploration guide](<{{SKILLS_DIR}}/devflow-architect/exploration-gui
 ### Step 3 — Define Architecture
 
 Based on requirements + exploration:
+0. **Judge the design fit first** ([design-principles.md §13](<{{SKILLS_DIR}}/shared/standards/design-principles.md>)). For the components the requirement touches, ask whether it fits their current shape. If it would land as one more special case (an `if`, a flag, a type check) in a unit that does not model it, ask what you would have built had the requirement existed from the start, and record `needs-restructure` with that target, the behavior-preserving steps that reach it, and what they remove (§12). Otherwise record `fits`. Record it in the spec's `### Design Fit` — a check, not a licence to rewrite code that already fits; a restructuring outside Core follows Scope-Locking like any other change, and the user approves it with the spec.
 1. Identify components (new and modified).
-2. Define data structures using the detected stack's conventions.
+2. Define data structures using the detected stack's conventions, named with the problem's terms — write the spec's `### Domain Glossary` — and shaped so the states the domain forbids cannot be constructed; name where outside data is parsed into those types ([clean-architecture.md §12–§13](<{{SKILLS_DIR}}/shared/standards/clean-architecture.md>)).
 3. Map data flow through the application layers.
 4. Identify integration points.
 5. Consider alternatives for key decisions. Document rejected alternatives and the rationale.

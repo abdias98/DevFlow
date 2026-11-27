@@ -1,6 +1,6 @@
 # DevFlow Engineering Standards: Project Design Patterns (Technology-Agnostic)
 
-> **Version:** 2.4.1 | **Last Updated:** 2026-10-12
+> **Version:** 2.4.2 | **Last Updated:** 2026-11-26
 
 > **Note on examples:** All file names, patterns, and tool references are illustrative. Adapt terminology and conventions to the detected stack.
 
@@ -16,6 +16,7 @@ Before proposing any design, explore the codebase to identify the architectural 
 | Pattern is **different from what you would choose** but does not violate core principles | **DO:** Follow it — respect intentional decisions. Document it in the Architecture Spec. |
 | Pattern has **structural problems** (god objects, business logic in controllers/routes, no layer separation, circular dependencies) | **DO:** Flag it in the Architecture Spec as a finding. Explain the violation and propose a migration path. **DON'T** change the existing structure unilaterally — wait for user approval. |
 
+- **DO:** Following a valid pattern is not the same as forcing a requirement into a module that does not model it. When the pattern is right but the module's current shape does not fit the new requirement, restructure it first — `design-principles.md §13` owns how.
 - **DON'T:** Silently follow a broken pattern without surfacing it.
 - **DON'T:** Refactor the entire existing structure without explicit user approval, even if it violates principles.
 

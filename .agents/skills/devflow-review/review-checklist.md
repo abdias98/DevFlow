@@ -42,7 +42,8 @@ When a source's severity table has no trigger for a finding, the finding takes t
 
 ### Code Quality
 - [ ] Naming and structure follow the conventions already used in the codebase (`project-design.md §1`).
-- [ ] No dead, commented-out or speculative code (`design-principles.md §2`).
+- [ ] No speculative code (`design-principles.md §2`), and nothing the change made unused or commented out left behind (`design-principles.md §12`).
+- [ ] A requirement the design did not anticipate was met by a planned preparatory refactor, not by another special case wedged in (`design-principles.md §13`).
 - [ ] Each function, class or component has a single reason to change (`solid.md §1`); rendering, business rules and data access are not folded into one unit (`design-principles.md §3`).
 - [ ] No duplicated business rule, validation or calculation (`design-principles.md §1`).
 - [ ] A behavior change made to one copy of a duplicated fragment reached every copy — search for the siblings of each changed fragment, and read the duplication gate's report when it ran (`design-principles.md §1`).
@@ -63,6 +64,8 @@ When a source's severity table has no trigger for a finding, the finding takes t
 - [ ] No components beyond the spec/plan — scope creep (`rules.md` → Scope-Locking) *(plan)*.
 - [ ] Dependencies point inward; domain code does not import infrastructure (`clean-architecture.md §1`).
 - [ ] No business logic in controllers, routes, UI components or the entry point (`project-design.md §3`).
+- [ ] Names follow the spec's Domain Glossary, and states the spec declared impossible cannot be constructed (`clean-architecture.md §12`).
+- [ ] Outside data is parsed into a domain type where it enters and trusted inside; business rules do no I/O (`clean-architecture.md §13`).
 
 ### Performance
 - [ ] No query inside a loop over unbounded input (N+1) and no unbounded collection returned (`performance.md §2`).
@@ -91,6 +94,7 @@ Performed by subagent 4 following [correctness-guide.md](./correctness-guide.md)
 
 ### Error Handling
 - [ ] No empty catch block or catch-and-continue that discards the error (`error-handling.md §2`).
+- [ ] Each suppression the diff adds names its diagnostic and reason; no rule, strictness or threshold loosened to let the change pass (`error-handling.md §15`).
 - [ ] Caught errors are narrowly typed and the original cause is chained when wrapped/translated (`error-handling.md §3`).
 - [ ] Errors are translated at layer boundaries (`error-handling.md §4`).
 - [ ] No raw stack trace, exception message or internal detail returned to an external caller (`error-handling.md §5`).
