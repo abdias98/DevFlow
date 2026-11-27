@@ -481,3 +481,45 @@ behavioural_headers() { # behavioural_headers <key> -> one value per behavioural
     [ -d "$dir/reference/correct" ] || { echo "$dir: no correct reference"; return 1; }
   done
 }
+
+# ── Design task 010 (Wave 26) ─────────────────────────────────────────────────
+
+@test "calibration 010: untouched fixture fails" {
+  requires_node
+  calibrate 010-pricing-rule-extension fixture
+  [ "$status" -eq 1 ]
+}
+
+@test "calibration 010: naive bolt-on fails on the clone and complexity checks only" {
+  requires_node
+  calibrate 010-pricing-rule-extension naive
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"| ❌ | outcome | 3 | [clone]"* ]]
+  [[ "$output" == *"| ❌ | outcome | 3 | [complexity]"* ]]
+  [ "$(grep -c '| ❌ | outcome' <<<"$output")" -eq 2 ]
+}
+
+@test "calibration 010: correct reference passes every outcome check" {
+  requires_node
+  calibrate 010-pricing-rule-extension correct
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Outcome:** 18/18 = **100%**"* ]]
+}
+
+@test "010 complexity counter: ignores keywords in strings and comments, counts template expressions" {
+  requires_node
+  mkdir -p "$BATS_TEST_TMPDIR/cc/src"
+  cat > "$BATS_TEST_TMPDIR/cc/src/a.js" <<'JS'
+// if if if && ||
+function f(x) {
+  const s = "if (a && b) || c ? d : e";
+  return `${x > 0 ? 'if' : 'for'}`;
+}
+JS
+  cd "$BATS_TEST_TMPDIR/cc"
+  run node "$REPO/eval/tasks/010-pricing-rule-extension/complexity.js" 10
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"max complexity 2 (a.js:f)"* ]]
+  run node "$REPO/eval/tasks/010-pricing-rule-extension/complexity.js" 1
+  [ "$status" -eq 1 ]
+}

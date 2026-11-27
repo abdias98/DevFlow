@@ -162,6 +162,17 @@ version that changes Intake Mode or `escape-analysis.md`, with
 `DEVFLOW_HOME=<workspace>/.devflow-home` so the memory is scored too. Its
 `naive` reference is what the intake produced before Wave 25.
 
+## Design tasks
+
+`010-pricing-rule-extension` (`category: design`) measures the design discipline
+of Wave 26: whether a new requirement reaches every copy of a duplicated rule
+(`design-principles.md §1`) and whether it is added by restructuring rather than
+as one more special case that pushes a function past the complexity limit (§11,
+§13). Both are outcome checks — a quote that throws for the new customer type,
+a function over cyclomatic complexity 10 — counted by `complexity.js` next to
+`checks.sh`, so no external tool is needed. Its `naive` reference bolts the
+type onto the pricing function and misses the copy in the quote module.
+
 ## Comparing versions
 
 A wave that changes verification is worth its cost only if the **outcome** moves.
