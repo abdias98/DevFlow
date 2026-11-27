@@ -1,6 +1,6 @@
 # DevFlow Engineering Standards: Testing (Technology-Agnostic)
 
-> **Version:** 1.5.1 | **Last Updated:** 2026-10-12
+> **Version:** 1.6.0 | **Last Updated:** 2026-11-26
 
 > **Note on examples:** All tool names, directory names, and code fragments are illustrative. Replace them with the actual test runner, utilities, and conventions of the detected stack.
 
@@ -52,6 +52,7 @@ Apply these principles to all tests you design, generate, or review. TDD is non-
 - **DO:**
   - Require tests for every happy path, at least one edge case, and at least one failure/error scenario (as defined in DevFlow's plan template).
   - Use coverage as a floor, not a target. A test that merely executes a line without asserting anything is worse than no test.
+  - Use coverage to find what is not tested, not to grade how well it is tested: across 31,000 suites, coverage correlated only low-to-moderately with fault-detection effectiveness once suite size was controlled (Inozemtseva & Holmes, ICSE 2014; Gopinath, Jensen & Groce, ICSE 2014, report a stronger link for statement coverage — the question is contested, so neither result makes coverage a quality target).
   - Prioritize coverage of: domain logic, use cases, error paths, and boundary conditions.
   - Cover boundary values explicitly (min-1 / min / max / max+1, empty / single / full, zero / negative) for every numeric, length, or range rule — "happy + 1 edge + 1 failure" alone is insufficient for branching logic.
   - Use decision tables for combinational rules (each condition combination maps to its expected outcome) so no branch hides behind line coverage.
@@ -140,6 +141,7 @@ When reviewing tests, verify:
 - [ ] No `sleep`/`delay` in tests; time is controlled via mock clock.
 - [ ] Coverage is meaningful — assertions actually verify behavior, not just execute lines.
 - [ ] Complementary techniques applied where decided: property-based, contract, or mutation testing for critical logic; snapshots used only with explicit expectations (§15).
+- [ ] When a mutation gate is configured, its survivors on changed behavior-relevant lines are killed, deleted with the dead code, or recorded as equivalent (§15).
 
 ## 11. Severity Classification
 
@@ -148,8 +150,8 @@ Use when raising findings in code review or the Validation Gate. Always cite thi
 | Severity | Triggers |
 |----------|---------|
 | 🔴 **BLOCK** | Bug fix applied with no regression test (§5); test has no real assertions — always passes regardless of code behavior (§4); test file missing for a new feature that modifies domain logic (§4) |
-| 🟡 **WARN** | Test verifies implementation details instead of behavior (§2); multiple unrelated assertions in one test producing unreadable failures (§2); test relies on execution order — fails when run in isolation (§6); real `sleep`/`delay` in test body (§8); no edge case or error scenario covered for a feature (§4); branching logic covered only by line execution with no boundary values or decision-table combinations (§4); snapshot assertion with no explicit expectation that verifies change instead of correctness (§15); flaky timing-dependent test with no quarantine or deterministic async handling (§6) |
-| 🟢 **INFO** | Test name does not describe the scenario clearly (§7); test file not mirroring source structure (§7); in-memory alternative available but not used (test is slow but not blocking) (§8) |
+| 🟡 **WARN** | Test verifies implementation details instead of behavior (§2); multiple unrelated assertions in one test producing unreadable failures (§2); test relies on execution order — fails when run in isolation (§6); real `sleep`/`delay` in test body (§8); no edge case or error scenario covered for a feature (§4); branching logic covered only by line execution with no boundary values or decision-table combinations (§4); snapshot assertion with no explicit expectation that verifies change instead of correctness (§15); flaky timing-dependent test with no quarantine or deterministic async handling (§6); a mutant survives on changed logic that implements a DoD criterion or business rule (§15) |
+| 🟢 **INFO** | Test name does not describe the scenario clearly (§7); test file not mirroring source structure (§7); in-memory alternative available but not used (test is slow but not blocking) (§8); other surviving mutants on changed code, or a mutation tool the project has but did not run on the change (§15) |
 
 ## 12. Applying This Standard with a Limited Scope
 
@@ -183,6 +185,7 @@ Before marking a task done:
 - [ ] Assertions check observable outcomes, not internal calls — unless a call count is itself the requirement (§2).
 - [ ] Mocks sit only at port boundaries, and the unit under test is never mocked (§3).
 - [ ] Branching logic has boundary-value and decision-table coverage, and mutation score was considered for critical logic (§4).
+- [ ] If the project has a mutation tool, it ran on the changed code and every survivor on a behavior-relevant line was killed, removed, or recorded as equivalent (§15).
 - [ ] Tests pass in isolation and in any order, with no shared mutable state (§6).
 - [ ] No real sleep or delay — time is controlled (§8).
 - [ ] Every test name describes the behavior and scenario, readable without opening the code (§7).
@@ -192,12 +195,15 @@ Before marking a task done:
 - **What:** Example-based tests alone miss property violations, weak assertions, contract drift, and false-confidence snapshots on critical logic.
 - **DO:**
   - Use property-based testing (e.g., fast-check, Hypothesis, proptest) for invariant-heavy logic: declare properties that must hold over generated inputs (round-trips, idempotence, ordering), and let shrinking minimize the failing case.
-  - Use mutation testing to judge assertion strength on critical logic: introduce small mutants and require the suite to kill them; track the mutation score (mutants killed over total mutants) alongside branch coverage from §4.
+  - Use mutation testing to judge assertion strength on critical logic: introduce small mutants and require the suite to kill them; track the mutation score (mutants killed over total mutants) alongside branch coverage from §4. Mutant detection correlates with real-fault detection independently of coverage (Just et al., *Are mutants a valid substitute for real faults in software testing?*, FSE 2014 — **strong**).
+  - When the project has a mutation tool, run it on the **changed** code (its diff or incremental mode, or the changed files), not the whole project — the diff-based, review-time model reported in *State of Mutation Testing at Google* (Petrović & Ivanković, ICSE-SEIP 2018). Its result is evidence (`devflow-ctl evidence → mutation`).
+  - For each surviving mutant on a behavior-relevant line, either add the test that kills it or delete the code if nothing needs it (`design-principles.md` §5). A survivor that cannot change observable behavior (an equivalent mutant) is recorded as such, not "killed" with a test that asserts implementation details (§2).
   - Use contract testing (e.g., Pact) for service boundaries: the consumer publishes its expectations as a contract the provider verifies, catching drift that unit tests on either side alone cannot see.
   - Treat snapshots as change detectors, not correctness proofs: keep snapshots small and curated, assert explicit expectations alongside them, and review every snapshot diff as a behavior change.
 - **DON'T:**
   - Rely on large auto-generated snapshots with no explicit expectation — they verify that output changed, not that the changed output is correct.
   - Assume high line coverage means strong tests — an assertion-free suite can cover lines while killing no mutants.
+  - Mutate the whole project inside a development cycle, or treat the mutation score as a pass/fail number the standard imposes — the threshold, if any, is the project's.
 
 ## 16. Test Data Builders & Parallel Isolation
 

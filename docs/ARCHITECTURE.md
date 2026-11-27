@@ -238,7 +238,7 @@ Agents do not self-verify session state. A CLI at `shared/bin/devflow-ctl` perfo
 | `config set \| get <key>` | Session settings (branch, pair_mode, mode, phase, rigor) |
 | `checkpoint set \| get <name>` | Record / read rollback SHAs |
 | `artifacts check <type> <path>` | Validate required sections in artifacts — plus DoD `→ verify:` clauses (`context`, `feature`, `bugfix`, `refactor`), per-endpoint API Contract completeness (`spec`), endpoint coverage (`plan --spec`) and classified lessons (`learnings --slug`) |
-| `evidence run \| attest \| check \| waive \| snapshot \| list` | Evidence ledger: run a Stack Profile command (test, lint, typecheck, format, build) and record exit code + working-tree hash; `check` exits 1 unless each kind passed on the **current** tree — the gate behind every "tests pass" |
+| `evidence run \| attest \| check \| waive \| snapshot \| list` | Evidence ledger: run a Stack Profile command (test, lint, typecheck, format, build, and the project's own complexity, duplication and mutation gates) and record exit code + working-tree hash; `check` exits 1 unless each kind passed on the **current** tree — the gate behind every "tests pass" |
 | `escape add \| list \| report` | Post-approval defects by class × layer; `report` lists the ones recurring 3+ times in the project as rule candidates |
 | `capabilities [get <key>]` | Print environment capabilities (from `.devflow-environment` marker) |
 | `knowledge list \| query --topic <t> \| sync` | List the project knowledge base or print one By Topic section, read from the project's knowledge store; `sync` takes `learnings.md` edits into the store and re-renders the file |

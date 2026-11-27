@@ -4,6 +4,14 @@ Version history for all DevFlow engineering standards. Each standard's current v
 
 ---
 
+## 2.28.0 — 2026-11-26
+
+### Added — 2.28.0
+- **`design-principles.md`** (v1.2.0 → v1.3.0): new §11 *Function Complexity* — stay under the project's threshold (10 by default, NIST SP 500-235 §2.5), reduce by splitting or by testing every branch, flat multiway `switch` as the named exception; CRAP treated as a weak-evidence signal (crap4j), cognitive complexity as the readability measure (Campbell; Muñoz Barón et al., ESEM 2020). §1 gains the clone rule: a change to one copy reaches every copy (Juergens et al., ICSE 2009), with no imposed similarity threshold (Kapser & Godfrey, EMSE 2008; BigCloneBench). WARN at most — no BLOCK. Appended; no section renumbered. Refs: F131, F133, Wave 26.
+
+### Changed — 2.28.0
+- **`testing.md`** (v1.5.1 → v1.6.0): §4 — coverage finds what is untested, it is not a quality target (Inozemtseva & Holmes, ICSE 2014; Gopinath et al., ICSE 2014). §15 — mutation runs on the changed code only (Petrović & Ivanković, ICSE-SEIP 2018), each survivor is killed, deleted or recorded as equivalent, with Just et al. (FSE 2014) as the basis; a survivor on changed DoD/business logic is WARN, others INFO. No section renumbered. Refs: F132, Wave 26.
+
 ## 2.27.0 — 2026-10-20
 
 ### Added — 2.27.0

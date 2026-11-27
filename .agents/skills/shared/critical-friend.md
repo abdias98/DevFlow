@@ -19,7 +19,7 @@ Execute all four checks. If any check raises a concern, present it to the user *
 | Standard | Apply when |
 |----------|------------|
 | `security.md` | Always — every request |
-| `design-principles.md` | Always — every request (DRY, YAGNI, SoC, technology agnosticism, KISS apply to every cycle) |
+| `design-principles.md` | Always — every request (DRY, YAGNI, SoC, technology agnosticism, KISS and function complexity apply to every cycle) |
 | `design-patterns.md` | A new abstraction, extension point, or variant-handling structure (strategy/factory/adapter/decorator/etc.) is introduced or extended |
 | `solid.md` | Any code being written or modified |
 | `clean-architecture.md` | Any structural or design decision |
