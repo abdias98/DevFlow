@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### 🐛 Fixed
+
+- **`devflow-ctl scope impact <file>` no longer exits 1 with no output.** The discovery function ended on a loop whose last `[[ ]]` test was usually false, so under `set -e` the command died silently on most real files — and the Architect's exploration treats it as mandatory. Found by the Wave 26 behaviour test; reproduced on `main`.
+- **`scope impact --record` records only what the task may need to touch.** It added the task's own Core files (a Core file is a dependent of another Core file) and files of a framework store living inside the project to the Impact Zone; `scope audit` then demanded justifications for editing the approved files.
+- **Adding to the last list of the session frontmatter no longer repeats its key.** A second `scope add` (or impact entry) when that list closed the frontmatter wrote `scope:` twice.
+- **`scope audit` with no files audits the whole implementation, not only uncommitted changes.** The cycle commits after every task, so the audit found nothing to check. It now compares against the session's implementation checkpoint (`pre-phase-5` or `pre-{mode}-impl`) and includes staged and untracked files, falling back to uncommitted changes when no checkpoint is recorded. 5 bats tests.
+
 ## [4.23.1] — 2026-10-26
 
 > **Patch.** `/devflow-review intake --pending`, run from a checkout of another repository, found nothing to triage while `devflow-ctl status` listed two PRs with six comments waiting.

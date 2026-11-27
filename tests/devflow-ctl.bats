@@ -339,6 +339,77 @@ setup_impact_repo() {
   [ "$status" -eq 0 ]
 }
 
+# ── Scope impact regressions found by the Wave 26 behaviour test ──────────────
+
+STATE() { echo "$DEVFLOW_SESSION_ROOT/$1/phase-state.md"; }
+frontmatter() { awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {exit} f' "$(STATE "$1")"; }
+
+setup_pricing_repo() { # a file whose imports name a file, among several that do not
+  IMPACTDIR="$BATS_TEST_TMPDIR/pricing"
+  mkdir -p "$IMPACTDIR/src" "$IMPACTDIR/test"
+  printf "'use strict';\nfunction round2(n) { return Math.round(n * 100) / 100; }\nmodule.exports = { round2 };\n" > "$IMPACTDIR/src/money.js"
+  printf "'use strict';\nconst { round2 } = require('./money');\nfunction unitPrice(c, i) { return round2(i.basePrice); }\nmodule.exports = { unitPrice };\n" > "$IMPACTDIR/src/pricing.js"
+  printf "'use strict';\nconst { round2 } = require('./money');\nmodule.exports = { quoteLine: () => round2(1) };\n" > "$IMPACTDIR/src/quote.js"
+  printf "const { unitPrice } = require('../src/pricing');\n" > "$IMPACTDIR/test/pricing.test.js"
+  printf '# shop\n' > "$IMPACTDIR/README.md"
+  printf '{ "name": "shop" }\n' > "$IMPACTDIR/package.json"
+}
+
+@test "scope impact: a file whose last import token matches nothing still reports, exit 0" {
+  setup_pricing_repo
+  "$CTL" init --mode feature --slug pr --scope 'src/pricing.js' >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope impact src/pricing.js --slug pr"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"src/money.js"$'\t'"dependency"* ]]
+  [[ "$output" == *"test/pricing.test.js"$'\t'"dependent"* ]]
+}
+
+@test "scope add: a second item under the last frontmatter list stays one key" {
+  "$CTL" init --mode feature --slug dup >/dev/null
+  "$CTL" scope add 'src/**' --slug dup >/dev/null
+  "$CTL" scope add 'test/**' --slug dup >/dev/null
+  [ "$(frontmatter dup | grep -c '^scope:')" -eq 1 ]
+  run "$CTL" scope list --slug dup
+  [[ "$output" == *"src/**"* && "$output" == *"test/**"* ]]
+}
+
+@test "scope impact --record: Core files and the framework store are not Impact Zone" {
+  setup_pricing_repo
+  export DEVFLOW_HOME="$IMPACTDIR/.devflow-home"
+  mkdir -p "$DEVFLOW_HOME/registry"
+  printf 'pricing\tcycle\n' > "$DEVFLOW_HOME/registry/cycles.tsv"
+  "$CTL" init --mode feature --slug pr --scope 'src/**' >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope impact --record --slug pr"
+  [ "$status" -eq 0 ]
+  local impact; impact="$(frontmatter pr | awk '/^impact:/ {f=1; next} /^[a-z_]+:/ {f=0} f')"
+  [[ "$impact" == *"test/pricing.test.js"* ]]
+  [[ "$impact" != *"src/"* ]]
+  [[ "$impact" != *".devflow-home"* ]]
+  [ "$(frontmatter pr | grep -c '^impact:')" -eq 1 ]
+}
+
+@test "scope audit (no files): audits everything changed since the implementation checkpoint, committed or not" {
+  setup_impact_repo
+  ( cd "$IMPACTDIR" && git init -q && git config user.email t@e && git config user.name t && git add -A && git commit -qm init )
+  "$CTL" init --mode feature --slug im --scope 'src/formatDate.ts' >/dev/null
+  bash -c "cd '$IMPACTDIR' && '$CTL' scope impact --record --slug im" >/dev/null
+  "$CTL" checkpoint set pre-phase-5 "$(git -C "$IMPACTDIR" rev-parse HEAD)" --slug im >/dev/null
+  ( cd "$IMPACTDIR" && echo "// caller updated" >> src/userCard.ts && git commit -qam "touch caller" )
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope audit --slug im"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/userCard.ts"* ]]
+}
+
+@test "scope audit (no files): a new untracked Impact Zone file is audited too" {
+  setup_impact_repo
+  ( cd "$IMPACTDIR" && git init -q && git config user.email t@e && git config user.name t && git add src/formatDate.ts src/unrelated.ts && git commit -qm init )
+  "$CTL" init --mode feature --slug im --scope 'src/formatDate.ts' >/dev/null
+  bash -c "cd '$IMPACTDIR' && '$CTL' scope impact --record --slug im" >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope audit --slug im"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/userCard.ts"* ]]
+}
+
 # ── Multi-session resolution (F03) ─────────────────────────────────────────────
 
 @test "resolve_session: 2 sessions, exactly one with an active lock, resolves without --slug" {
