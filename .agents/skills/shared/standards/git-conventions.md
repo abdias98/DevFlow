@@ -1,6 +1,6 @@
 # DevFlow Engineering Standards: Git Conventions (Technology-Agnostic)
 
-> **Version:** 1.2.1 | **Last Updated:** 2026-10-12
+> **Version:** 1.3.0 | **Last Updated:** 2026-11-26
 
 > **Note on examples:** Branch names, commit scopes, and tag formats are illustrative. Adapt to the team's agreed conventions detected from the existing git history.
 
@@ -37,7 +37,7 @@ DevFlow uses **Conventional Commits** (`https://www.conventionalcommits.org`) fo
 
 - **DO:** Keep the short description under 72 characters. Use the imperative mood: "add user endpoint", not "added" or "adds".
 - **DO:** Use the scope to identify the module, feature, or file area affected: `fix(auth): handle expired token gracefully`.
-- **DO:** Add a body when the "why" is non-obvious. Separate from the subject with a blank line.
+- **DO:** Add a body when the "why" is non-obvious. Separate from the subject with a blank line. The body states the problem that motivated the change and why this change solves it, not a restatement of the diff — "there must be an underlying problem that motivated you" (Linux kernel, *Submitting patches*); "use the body to explain what and why vs. how" (Beams, *How to Write a Git Commit Message*, 2014) — **consensus**.
 - **DO:** Add `BREAKING CHANGE:` in the footer when a commit introduces a breaking API or behavior change.
 - **DO:** Mark a breaking commit in the subject too with the `!` indicator (`feat!: drop Node 18 support`, `fix!: change default retry policy`) together with the `BREAKING CHANGE:` footer describing the break and the migration path.
 - **DO:** Use `perf` only for a change whose observable behavior is identical and whose gain is measurable; a faster feature or a faster fix is `feat`/`fix` (with the gain noted in the body), not `perf`.
@@ -67,6 +67,7 @@ During a DevFlow lifecycle cycle, commit at each task boundary:
 
 - After each `🟢 Green Phase` (test passes, implementation complete for one task).
 - Commit message: `{type}({scope}): {task description}` — derived from the plan's task title.
+- Body: one or two lines on why the task exists (from the plan's task goal) when the subject does not make it obvious, then a `Verified-by:` trailer naming what put the task green — the test command, or the evidence kinds recorded (`Verified-by: devflow-ctl evidence test,lint`). It says how the change was proved without pasting output.
 - Do NOT batch multiple tasks into one commit. Granular commits enable targeted rollback.
 
 ## 4. Tagging & Releases
@@ -86,6 +87,7 @@ During a DevFlow lifecycle cycle, commit at each task boundary:
 ## 6. Code Review Checklist
 When reviewing commits and branches, verify:
 - [ ] Commit messages follow Conventional Commits format with a meaningful scope.
+- [ ] A commit whose reason is not obvious from its subject explains the problem in its body; cycle commits carry a `Verified-by:` trailer (§1, §3).
 - [ ] Each commit represents one logical change — no mixed concerns.
 - [ ] Branch name matches the type and slug of the feature or fix.
 - [ ] No commits directly to `main`/`master`.
@@ -101,7 +103,7 @@ Use when raising findings in code review. Always cite this file and section (e.g
 |----------|---------|
 | 🔴 **BLOCK** | Direct commit to a protected branch (`main`/`master`) without a PR (§2) |
 | 🟡 **WARN** | Vague commit message with no scope or actionable description (§1); multiple unrelated changes in one commit (§1); branch name does not match the change type (§2); unsigned commit landing where signatures are required, or missing DCO sign-off where mandated (§11); merge applied with the wrong strategy, or hooks bypassed with `--no-verify` (§12) |
-| 🟢 **INFO** | Missing issue reference in footer when one exists (§1); non-annotated release tag (§4) |
+| 🟢 **INFO** | Missing issue reference in footer when one exists (§1); non-annotated release tag (§4); a body that restates the diff instead of the reason, or a cycle commit with no `Verified-by:` trailer (§1, §3) |
 
 ## 8. Applying This Standard with a Limited Scope
 
@@ -132,7 +134,7 @@ Before marking a task done:
 
 - [ ] Work happens on the cycle's branch, never directly on `main` (§2).
 - [ ] Each commit is one logical change with a `type(scope): description` message in the imperative, under 72 characters (§1).
-- [ ] A task is committed only after test output confirmed it passes (§3).
+- [ ] A task is committed only after test output confirmed it passes, and its message says why (when not obvious) and carries `Verified-by:` (§3).
 - [ ] A commit that breaks an API or behavior carries a `BREAKING CHANGE:` footer (§1).
 - [ ] No force-push rewrote a pull request branch that has already been reviewed (§5).
 - [ ] Commits are signed (and carry DCO sign-off) where required, and no hook was bypassed to land them (§11, §12).

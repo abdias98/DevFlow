@@ -92,7 +92,7 @@ Also check `docs/devflow/knowledge-base/debug-patterns.md` if it exists for proj
 
 ### Step 4 — Apply Fix
 
-1. State the root cause in one sentence: `"The bug is caused by {X} in {file}:{line} because {Y}."`
+1. State the root cause in one sentence: `"The bug is caused by {X} in {file}:{line} because {Y}."` — and, on its own line, the **premise** the fix rests on: the assumption that, if false, makes this fix wrong (`"Premise: the value reaching parse() is already normalized."`). Record both in the attempt's row of the debug log.
 2. Apply a **minimal fix** — change only what's necessary to resolve the root cause.
 3. **Before each file edit**, run `devflow-ctl scope check {file} --slug {slug}` (same chain as the Implementer — the Reviewer audits fix commits with `scope audit`, and an unjustified fix becomes a BLOCK one phase later). If the fix needs an Impact Zone file, run `scope justify` first; if it needs an Outside file, STOP and escalate (or break-glass per `rules.md`, security BLOCKs only).
 3. Use `replace_file_content` or `multi_replace_file_content`.
@@ -111,7 +111,7 @@ Also check `docs/devflow/knowledge-base/debug-patterns.md` if it exists for proj
 > 1. Run the failing test: `{Test Command (single file)} {path}` — it should PASS.
 > 2. Run the full test suite: `{Test Command}` — no regressions."
 
-- If the test still fails after YOUR fix attempt (verified by you in Standard/CI, or confirmed failing by the user in Pair after applying your fix) → run `devflow-ctl iterate implement_debug --slug {slug}` — you are the single writer of this counter; no other agent increments it. On exit 0, loop back to Step 3. On exit 1 (limit exceeded), do NOT loop again — escalate with structured triage:
+- If the test still fails after YOUR fix attempt (verified by you in Standard/CI, or confirmed failing by the user in Pair after applying your fix) → run `devflow-ctl iterate implement_debug --slug {slug}` — you are the single writer of this counter; no other agent increments it. On exit 0, **attack the premise before looping back to Step 3**: the failed fix refuted its root-cause hypothesis, so the next attempt needs a new hypothesis, not a variation of the old one (Zeller, *Why Programs Fail*, ch. 6 — a rejected hypothesis calls for a new one; Agans, *Debugging*, rule 7 — question your assumptions). Compare this attempt's premise with the earlier ones in the debug log. If two failed attempts share a premise, write it in one sentence, list the evidence for and against it, and run the cheapest experiment that could refute it — a log line, an assertion, a test with the premise inverted — **before** proposing another fix. If the experiment refutes it, Step 3 starts from that fact; if it cannot be tested, say so and go to triage instead of a third fix on the same premise. On exit 1 (limit exceeded), do NOT loop again — escalate with structured triage, listing each attempt's premise and how it was tested so the user sees why the attempts failed, not only that they did:
   - **A) Architectural change** → Route to Architect.
   - **B) Plan revision** → Route to Planner.
   - **C) Simplify scope** → Update plan, skip test.
