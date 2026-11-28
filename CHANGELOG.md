@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [4.25.0] — 2026-11-28
+
+> **The self-update release.** Updating DevFlow meant re-running `install.sh` by hand and picking the editor profile again, with nothing saying a newer release existed. `/devflow-update` detects the profile of the install it runs in, shows the release notes since the installed version and, once approved, reinstalls that profile at the latest release — the same run as a pinned manual install. `install.sh` now records what it installed per profile, so each install knows its own version.
 
 ### ✨ Added
 
