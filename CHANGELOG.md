@@ -7,14 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [4.24.0] — 2026-11-27
 
-### 🐛 Fixed
-
-- **`devflow-ctl scope impact <file>` no longer exits 1 with no output.** The discovery function ended on a loop whose last `[[ ]]` test was usually false, so under `set -e` the command died silently on most real files — and the Architect's exploration treats it as mandatory. Found by the Wave 26 behaviour test; reproduced on `main`.
-- **`scope impact --record` records only what the task may need to touch.** It added the task's own Core files (a Core file is a dependent of another Core file) and files of a framework store living inside the project to the Impact Zone; `scope audit` then demanded justifications for editing the approved files.
-- **Adding to the last list of the session frontmatter no longer repeats its key.** A second `scope add` (or impact entry) when that list closed the frontmatter wrote `scope:` twice.
-- **`scope audit` with no files audits the whole implementation, not only uncommitted changes.** The cycle commits after every task, so the audit found nothing to check. It now compares against the session's implementation checkpoint (`pre-phase-5` or `pre-{mode}-impl`) and includes staged and untracked files, falling back to uncommitted changes when no checkpoint is recorded. 5 bats tests.
+> **The quality-gates release (Wave 26).** Compared with Uncle Bob's `ub-mode`, DevFlow left function complexity, duplicated rules and test strength to the model's judgement, and let a new requirement be bolted onto a design that no longer fit it. Complexity, duplication and mutation are now evidence kinds `devflow-ctl` records from the project's own tools, with the threshold kept in the tool; the spec must say whether the change fits the current design and name its domain terms; a plan that needs a restructure starts with preparatory refactors; the Debugger attacks the premise of failed attempts before trying again; and commits say why and how they were proved. ub-mode's numeric thresholds (CRAP < 10, similarity ≥ 0.8) were not adopted — the research behind this wave found no evidence for them — and no metric gate ever BLOCKs. A behaviour test of the new skills also surfaced four `scope` defects already on `main`, fixed here. Refs: F130–F141.
 
 ### ✨ Added
 
@@ -24,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Debugger attacks the premise before trying again (F139, Wave 26).** Each fix records the premise it rests on; after a failed attempt the next one needs a new hypothesis, and when two failed attempts share a premise the Debugger tests it with the cheapest refuting experiment before proposing a third fix. The escalation triage lists each attempt's premise and how it was tested. The Bug-Fixer's retry loop follows the same step. Basis: Zeller's scientific debugging and Agans' "question your assumptions" — presented as a synthesis of both.
 - **Eval task `010-pricing-rule-extension` (Wave 26).** A design task whose outcome checks are the two defects the new rules target: the discount rule copied in the quote module (a change that misses it makes wholesale quotes throw) and a pricing function one special case away from cyclomatic complexity 11. Complexity is counted by a small counter shipped with the task, so scoring needs only `node`. Calibrated: fixture 11 %, naive bolt-on 66 % (fails exactly the clone and complexity checks), correct 100 %. 4 bats tests.
 - **Cycle commits say why and how they were proved (F141, Wave 26).** `git-conventions.md` v1.3.0: the body explains the motivating problem, and each task commit carries a `Verified-by:` trailer; the plan template writes both.
+
+### 🐛 Fixed
+
+- **`devflow-ctl scope impact <file>` no longer exits 1 with no output.** The discovery function ended on a loop whose last `[[ ]]` test was usually false, so under `set -e` the command died silently on most real files — and the Architect's exploration treats it as mandatory. Found by the Wave 26 behaviour test; reproduced on `main`.
+- **`scope impact --record` records only what the task may need to touch.** It added the task's own Core files (a Core file is a dependent of another Core file) and files of a framework store living inside the project to the Impact Zone; `scope audit` then demanded justifications for editing the approved files.
+- **Adding to the last list of the session frontmatter no longer repeats its key.** A second `scope add` (or impact entry) when that list closed the frontmatter wrote `scope:` twice.
+- **`scope audit` with no files audits the whole implementation, not only uncommitted changes.** The cycle commits after every task, so the audit found nothing to check. It now compares against the session's implementation checkpoint (`pre-phase-5` or `pre-{mode}-impl`) and includes staged and untracked files, falling back to uncommitted changes when no checkpoint is recorded. 5 bats tests.
 
 ## [4.23.1] — 2026-10-26
 
