@@ -4,6 +4,11 @@ Version history for all DevFlow engineering standards. Each standard's current v
 
 ---
 
+## 2.30.0 — 2026-11-26
+
+### Changed — 2.30.0
+- **`git-conventions.md`** (v1.2.1 → v1.3.0): §1 — the body states the problem that motivated the change and why it solves it (Linux kernel, *Submitting patches*; Beams 2014); §3 — cycle commits carry a one-line why and a `Verified-by:` trailer. INFO only. No section renumbered. Refs: F141, Wave 26.
+
 ## 2.29.0 — 2026-11-26
 
 ### Added — 2.29.0

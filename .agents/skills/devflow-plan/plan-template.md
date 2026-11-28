@@ -86,7 +86,7 @@
 - [ ] **Commit checkpoint**
 ```bash
 git add {specific files}
-git commit -m "{conventional commit message}"
+git commit -m "{conventional commit message}" -m "{why this task exists — one line, when the subject does not say it}" -m "Verified-by: {test command or evidence kinds}"
 ```
 
 #### ♿ Accessibility (if UI task)

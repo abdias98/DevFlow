@@ -164,7 +164,7 @@ For each file in the approved plan:
 4. Apply changes with `replace_file_content` or `multi_replace_file_content`.
 5. Keep each change minimal and focused.
 6. Verify the reproduction test PASSES — then the full suite (no regressions):
-   - **Standard/CI:** run `{Test Command (single file)} {path}`, then the full `{Test Command}`. Both MUST pass. If either fails → run `devflow-ctl iterate implement_debug --slug {slug}`; on exit 0, fix within scope and re-run. On exit 1 (attempt limit exceeded) → stop and escalate to the user with the failing output.
+   - **Standard/CI:** run `{Test Command (single file)} {path}`, then the full `{Test Command}`. Both MUST pass. If either fails → run `devflow-ctl iterate implement_debug --slug {slug}`; on exit 0, attack the premise first — the failed fix refuted its root cause, so name the assumption it rested on and test it before the next fix ([devflow-debug](<{{SKILLS_DIR}}/devflow-debug/SKILL.md>) Step 5) — then fix within scope and re-run. On exit 1 (attempt limit exceeded) → stop and escalate to the user with the failing output.
    - **Pair:** ask the user to run both commands and paste the output. Do NOT commit until PASS is confirmed for both.
 7. Commit (per `git-conventions.md` §1) — Standard/CI auto-executes; Pair instructs the user with the exact command:
    `fix({scope}): {one-line description of the bug}`

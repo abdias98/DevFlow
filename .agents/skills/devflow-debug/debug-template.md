@@ -17,6 +17,13 @@ Save to `docs/devflow/debug-logs/YYYY-MM-DD-{slug}-debug.md`:
 ## Root Cause
 {Clear explanation of WHY the error occurred — trace the causal chain}
 
+## Attempts
+| # | Root-cause hypothesis | Premise it rests on | How the premise was tested | Result |
+|---|-----------------------|---------------------|----------------------------|--------|
+| 1 | {one sentence} | {the assumption that, if false, makes the fix wrong} | {not tested yet / experiment and its outcome} | {fixed / failed} |
+
+> Two failed attempts on the same premise → test the premise before a third fix (devflow-debug Step 5).
+
 ## Fix Applied
 **File:** `path/to/file`
 **Change:** {description}
@@ -50,7 +57,8 @@ Save to `docs/devflow/debug-logs/YYYY-MM-DD-{slug}-debug.md`:
 | Trivial fix (typo, import) | Fix directly and document |
 | Code restructuring needed | Route to Implementer with analysis |
 | Architecture flaw revealed | Route to Architect for redesign |
-| 3 attempts failed | Present structured triage to user |
+| 2 attempts failed on the same premise | Test the premise before another fix (Step 5) |
+| 3 attempts failed | Present structured triage to user, with each attempt's premise |
 | External dependency issue | Document workaround |
 
 ## Structured Triage (after 3 attempts)
