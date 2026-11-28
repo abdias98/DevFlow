@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Adding to the last list of the session frontmatter no longer repeats its key.** A second `scope add` (or impact entry) when that list closed the frontmatter wrote `scope:` twice.
 - **`scope audit` with no files audits the whole implementation, not only uncommitted changes.** The cycle commits after every task, so the audit found nothing to check. It now compares against the session's implementation checkpoint (`pre-phase-5` or `pre-{mode}-impl`) and includes staged and untracked files, falling back to uncommitted changes when no checkpoint is recorded. 5 bats tests.
 
+### ✨ Added
+
+- **`devflow-ctl evidence` — three quality-gate kinds: `complexity`, `duplication`, `mutation` (F130, Wave 26).** Each reads its own Stack Profile key (`Complexity Command`, `Duplication Command`, `Mutation Command`) and works like `lint`: the project's tool holds the threshold, `devflow-ctl` records its exit code and the tree it ran on, `{files}` is accepted and limited to the session scope, and `snapshot`, `check`, `waive` and `attest` treat them as any other kind. An unconfigured gate shows as `–` and never fails the check. `stack-detection.md` Step 6a fills the keys only from tools the project already has — never installs one — records mutation in its diff/incremental mode, leaves complexity empty when the linter already enforces it, and flags a report-only command that can never fail. 7 bats tests.
+
 ## [4.23.1] — 2026-10-26
 
 > **Patch.** `/devflow-review intake --pending`, run from a checkout of another repository, found nothing to triage while `devflow-ctl status` listed two PRs with six comments waiting.

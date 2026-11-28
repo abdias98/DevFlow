@@ -56,6 +56,9 @@ These files live only for the duration of a DevFlow session. They are not versio
 | **Lint Command** | {npm run lint \| eslint . \| flake8 \| golangci-lint run \| ...} |
 | **Typecheck Command** | {npm run typecheck \| tsc --noEmit \| mypy src \| pyright \| ...} *(optional — omit if the language or project has no separate type check)* |
 | **Format Command** | {npx prettier --write {files} \| black {files} \| gofmt -w {files} \| rustfmt {files} \| ...} *(optional — MUST contain the `{files}` placeholder: it is run only on the changed files the session may edit, so a command without it is never run in write mode)* |
+| **Complexity Command** | {the project's complexity gate — lizard, radon + xenon, gocyclo, a CRAP tool, ... — configured to exit non-zero over the project's threshold} *(optional — leave empty if the project has none or its linter already enforces complexity; may take `{files}`)* |
+| **Duplication Command** | {the project's duplication gate — jscpd, PMD CPD, dupl, ... — configured to exit non-zero over the project's threshold} *(optional — leave empty if the project has none; may take `{files}`)* |
+| **Mutation Command** | {the project's mutation run, limited to changed code — Stryker (incremental), PIT (scm/diff mode), mutmut, cargo-mutants (in-diff), ... — configured to exit non-zero under the project's score} *(optional — leave empty if the project has none; never a whole-project run; may take `{files}`)* |
 | **Audit Command** | {npm audit \| pnpm audit \| pip-audit \| safety check \| owasp dependency-check \| cargo audit \| ...} *(optional — omit if no audit tool configured)* |
 | **Watch Command** | {npm run dev \| next dev \| vite \| python manage.py runserver \| go run . \| air \| ...} |
 | **Source Root** | {src/ \| app/ \| lib/ \| cmd/ \| ...} |

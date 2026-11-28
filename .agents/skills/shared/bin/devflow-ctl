@@ -46,6 +46,7 @@
 #   evidence waive --kind <k> --reason <r>           Record the user's waiver for a kind that cannot run (refused in CI/Autonomous)
 #   evidence snapshot [--profile <p>]                Record which kinds the Stack Profile configures (check compares against it)
 #   evidence list                                    Print the session's evidence ledger
+#     kinds: test lint typecheck format build complexity duplication mutation (each reads its Stack Profile key)
 #   metrics aggregate <metrics-file>                  Add (or replace) a cycle's row in _aggregate.md, recompute averages
 #   memory add --type <t> --key <k> --title <t> --rule <r> [...]  Record a cross-project framework lesson
 #   memory query [--agent a] [--stack s] [--limit N]  Relevant confirmed/candidate lessons, ranked and bounded
@@ -2058,11 +2059,18 @@ _evidence_key() { # _evidence_key <kind> — the Stack Profile key that holds it
     typecheck) echo "Typecheck Command" ;;
     format)    echo "Format Command" ;;
     build)     echo "Build Command" ;;
+    complexity)  echo "Complexity Command" ;;
+    duplication) echo "Duplication Command" ;;
+    mutation)    echo "Mutation Command" ;;
     *) return 1 ;;
   esac
 }
 
-_evidence_kinds() { echo "test|lint|typecheck|format|build"; }
+# complexity, duplication and mutation (F130) are quality gates the project
+# owns: the threshold lives in its tool's command or config, and devflow-ctl
+# only records the exit code -- exactly as for lint. A command that always
+# exits 0 reports but does not gate (stack-detection.md says so).
+_evidence_kinds() { echo "test|lint|typecheck|format|build|complexity|duplication|mutation"; }
 
 # Prints one key's value from context.md's Stack Profile; exit 1 if the file
 # has no Stack Profile, 3 if a monorepo profile name is needed or unknown.
@@ -2334,7 +2342,8 @@ cmd_evidence() {
       # compares against it, so emptying a key mid-cycle cannot open a gate.
       resolve_session
       local k rc conf=() sk
-      for k in test lint typecheck format build; do
+      local all; all="$(_evidence_kinds)"
+      for k in ${all//|/ }; do
         rc=0; _evidence_configured "$k" "$profile" || rc=$?
         case "$rc" in
           0) conf+=("$k") ;;

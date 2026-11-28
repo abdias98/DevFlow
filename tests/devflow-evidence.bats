@@ -617,3 +617,82 @@ tree_of() { awk -F'|' -v id="$1" '$2 ~ " "id" " {gsub(/ /,"",$6); print $6}' "$D
   [ "$status" -eq 1 ]
   [[ "$output" == *"stale"* ]]
 }
+
+# ── Quality-gate kinds: complexity, duplication, mutation (F130) ─────────────
+
+@test "evidence run: complexity, duplication and mutation read their own Stack Profile keys" {
+  profile "Complexity Command" "./bin/echo.sh lizard -C 10" \
+          "Duplication Command" "./bin/echo.sh jscpd --threshold 5" \
+          "Mutation Command" "./bin/echo.sh stryker run --incremental"
+  run "$CTL" evidence run --kind complexity
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"args:lizard -C 10"* ]]
+  run "$CTL" evidence run --kind duplication
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"args:jscpd --threshold 5"* ]]
+  run "$CTL" evidence run --kind mutation
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"args:stryker run --incremental"* ]]
+  grep -q '^| EV001 | complexity | run | 0 | ' "$DEVFLOW_SESSION_ROOT/demo/evidence.md"
+  grep -q '^| EV002 | duplication | run | 0 | ' "$DEVFLOW_SESSION_ROOT/demo/evidence.md"
+  grep -q '^| EV003 | mutation | run | 0 | ' "$DEVFLOW_SESSION_ROOT/demo/evidence.md"
+}
+
+@test "evidence run: a quality gate over its threshold fails with the tool's exit code" {
+  profile "Complexity Command" "./bin/fail.sh"
+  run "$CTL" evidence run --kind complexity
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"complexity failed (exit 3)"* ]]
+  run "$CTL" evidence check --kind complexity
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"✘ complexity: failing — EV001 exited 3"* ]]
+}
+
+@test "evidence run: a quality gate takes {files} limited to the scope, without requiring it" {
+  "$CTL" scope add 'src/**' --slug demo >/dev/null
+  mkdir -p src && echo a > src/a.ts
+  profile "Mutation Command" "./bin/echo.sh mutate {files}"
+  run "$CTL" evidence run --kind mutation --path src/a.ts
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"args:mutate src/a.ts"* ]]
+  run "$CTL" evidence run --kind mutation --path app.txt
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"outside the session scope"* ]]
+}
+
+@test "evidence check: unconfigured quality gates are a notice, not a failure" {
+  profile "Test Command" "./bin/pass.sh"
+  "$CTL" evidence run --kind test
+  run "$CTL" evidence check --kind test,complexity,duplication,mutation
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"– complexity: not configured — not verified"* ]]
+  [[ "$output" == *"– duplication: not configured"* ]]
+  [[ "$output" == *"– mutation: not configured"* ]]
+}
+
+@test "evidence snapshot: records quality gates, so emptying one later fails the check" {
+  profile "Test Command" "./bin/pass.sh" "Mutation Command" "./bin/pass.sh"
+  run "$CTL" evidence snapshot
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"configured kinds test,mutation"* ]]
+  profile "Test Command" "./bin/pass.sh" "Mutation Command" "unknown"
+  "$CTL" evidence run --kind test
+  run "$CTL" evidence check --kind test,mutation
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'Mutation Command' was configured when the Stack Profile was written"* ]]
+}
+
+@test "evidence waive and attest accept the quality-gate kinds" {
+  run "$CTL" evidence waive --kind mutation --reason "no mutation tool for this stack"
+  [ "$status" -eq 0 ]
+  echo "0 survivors" > pasted.txt
+  run "$CTL" evidence attest --kind duplication --file pasted.txt
+  [ "$status" -eq 0 ]
+}
+
+@test "evidence: the usage and help name every kind" {
+  run "$CTL" evidence run --kind deploy
+  [[ "$output" == *"complexity|duplication|mutation"* ]]
+  run "$CTL" help
+  [[ "$output" == *"kinds: test lint typecheck format build complexity duplication mutation"* ]]
+}

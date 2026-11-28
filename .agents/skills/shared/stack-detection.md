@@ -133,6 +133,16 @@ If test layers are not differentiated, leave the optional fields empty. Downstre
 - **Audit:** Check for dependency audit tools. `package.json` → `scripts.audit`; presence of `pip-audit`, `safety`, `owasp dependency-check`, `cargo audit`, `bundler-audit` in dependencies or CI configs. Common defaults: npm → `npm audit`, pnpm → `pnpm audit`, pip → `pip-audit` or `safety check`. If no audit tool is configured, leave empty.
 - **Watch:** `package.json` → `scripts.dev` or `scripts.start`; look for `nodemon`, `air` (Go), `python manage.py runserver`, framework-specific dev servers (Next.js `next dev`, Vite `vite`). If no watch command found, leave empty or derive from the framework (e.g., Django → `python manage.py runserver`).
 
+### Step 6a — Detect Quality Gates (Complexity, Duplication, Mutation)
+
+These keys are **optional** and are filled only from what the project already has — never proposed, installed or invented here (`dependencies.md §1`). The threshold belongs to the project: it lives in the tool's command or config, and `devflow-ctl evidence` records only the exit code.
+
+- **Complexity:** a script named for it in `package.json`/`Makefile`/CI (`complexity`, `lint:complexity`, `cc`), or a configured tool — lizard, radon with xenon, gocyclo, a CRAP tool. If the **linter** already enforces complexity (ESLint `complexity` rule, golangci-lint `gocyclo`/`cyclop`/`gocognit`, ruff `C901`), leave the key empty and note `covered by Lint Command` — the lint gate already checks it.
+- **Duplication:** `.jscpd.json` or `jscpd` in `package.json`; PMD CPD in the Maven/Gradle build; `dupl` in the Go toolchain or CI.
+- **Mutation:** `stryker.conf.*`/`stryker.config.*`; the PIT plugin in `pom.xml`/`build.gradle`; `[tool.mutmut]`/`[mutmut]` in `pyproject.toml`/`setup.cfg`; `.cargo/mutants.toml`. Record the command in its **diff or incremental mode** (or with `{files}`) — a cycle never mutates the whole project.
+- **A gate must be able to fail.** A command that only prints a report and always exits 0 (no `--threshold`, Stryker `thresholds.break`, PIT `mutationThreshold` or equivalent) records nothing useful: write it with a note `reports only — no threshold` so the Reviewer lists it in `## Coverage` as unenforced, and tell the user.
+- **Not found → leave the key empty.** Unlike Test Command, a missing quality gate is not `unknown — ask user` (see Fallback): `devflow-ctl evidence check` shows it as `–` and the Reviewer records the gap.
+
 ### Step 7 — Write Stack Profile to context.md
 
 **For single-project workspaces:** Merge the detected values into the `## Stack Profile` table in `context.md`.
@@ -147,7 +157,7 @@ If test layers are not differentiated, leave the optional fields empty. Downstre
 
 ## Fallback
 
-If any field cannot be auto-detected, set its value to `unknown` and add a note:
+If any field cannot be auto-detected, set its value to `unknown` and add a note (the optional quality-gate keys of Step 6a are left empty instead):
 ```
 | **Test Command** | unknown — ask user |
 ```
