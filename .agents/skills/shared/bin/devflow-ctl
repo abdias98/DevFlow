@@ -281,7 +281,8 @@ fm_list_add() { # fm_list_add <key> <item> — append to a list, creating the se
     BEGIN { infm = 0; insect = 0; done = 0 }
     NR == 1 && $0 == "---" { infm = 1; print; next }
     infm && $0 == "---" {
-      if (!done) { print key ":"; print "  - " item }
+      if (insect && !done) print "  - " item
+      else if (!done) { print key ":"; print "  - " item }
       infm = 0; print; next
     }
     !infm { print; next }
@@ -478,6 +479,16 @@ _glob_match() {
 # Repo-wide file listing excluding common build/dependency noise. Read-only,
 # used only for impact discovery (never for anything that writes).
 _scope_repo_files() {
+  local skip_dirs=() here dir rel
+  here="$(pwd -P)"
+  # DevFlow's own state is not project code: the framework store
+  # (DEVFLOW_HOME) and the session root, when either lives inside the project.
+  for dir in "$MEM_HOME" "$SESSION_ROOT"; do
+    dir="$(cd "$dir" 2>/dev/null && pwd -P)" || continue
+    [[ "$dir/" == "$here/"* && "$dir" != "$here" ]] || continue
+    rel="${dir#"$here"/}"
+    skip_dirs+=(-not -path "./$rel/*")
+  done
   find . \
     -not -path '*/.git/*' \
     -not -path '*/node_modules/*' \
@@ -489,6 +500,7 @@ _scope_repo_files() {
     -not -path '*/venv/*' \
     -not -path '*/__pycache__/*' \
     -not -path './docs/devflow/*' \
+    "${skip_dirs[@]+"${skip_dirs[@]}"}" \
     -type f 2>/dev/null
 }
 
@@ -526,6 +538,44 @@ _scope_impact_discover() {
             | grep -oE '[A-Za-z0-9_./-]+' \
             | sed -E 's#.*/##; s#\.[A-Za-z0-9]+$##' \
             | sort -u)
+  # The loops above end on a [[ ]] that is usually false; without this the
+  # function's status is 1 and, under errexit, `scope impact` died silently.
+  return 0
+}
+
+# Adds one discovered file to the Impact Zone unless it is already there or is
+# Core itself: a Core file found as a dependent of another Core file is still
+# Core, and listing it in the zone made `scope audit` demand a justification
+# for editing the files the task was approved to change. Exit 0 if added.
+_scope_record_impact() { # _scope_record_impact <path>
+  local path="$1" glob globs
+  globs="$(fm_list scope)"
+  if [[ -n "$globs" ]]; then
+    while IFS= read -r glob; do
+      _glob_match "$path" "$glob" && return 1
+    done <<< "$globs"
+  fi
+  fm_list impact | grep -qxF "$path" && return 1
+  fm_list_add impact "$path"
+}
+
+# The commit `scope audit` compares against: the session's implementation
+# checkpoint (Orchestrator pre-phase-5, or a standalone agent's
+# pre-{mode}-impl), else HEAD. A recorded SHA git does not know is ignored.
+_scope_audit_base() {
+  local sha key
+  sha="$(fm_get checkpoints.pre-phase-5 2>/dev/null)" || sha=""
+  if [[ -z "$sha" ]]; then
+    key="$(awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {exit}
+                f && /^checkpoints:/ {c=1; next} f && /^[^ ]/ {c=0}
+                c && /^  pre-[A-Za-z0-9_-]+-impl:/ {k=$1; sub(/:$/, "", k); print k; exit}' "$STATE_FILE")"
+    [[ -n "$key" ]] && sha="$(fm_get "checkpoints.$key" 2>/dev/null)" || true
+  fi
+  if [[ -n "$sha" ]] && git cat-file -e "${sha}^{commit}" 2>/dev/null; then
+    echo "$sha"
+  else
+    echo HEAD
+  fi
 }
 
 cmd_scope() {
@@ -585,7 +635,7 @@ cmd_scope() {
           local path added=0
           while IFS=$'\t' read -r path _; do
             [[ -n "$path" ]] || continue
-            fm_list impact | grep -qxF "$path" || { fm_list_add impact "$path"; ((added++)) || true; }
+            if _scope_record_impact "$path"; then ((added++)) || true; fi
           done <<< "$results"
           ok "impact zone updated for '$target' ($added new file(s))"
         fi
@@ -604,7 +654,7 @@ cmd_scope() {
           $matched || continue
           while IFS=$'\t' read -r path _; do
             [[ -n "$path" ]] || continue
-            fm_list impact | grep -qxF "$path" || { fm_list_add impact "$path"; ((added++)) || true; }
+            if _scope_record_impact "$path"; then ((added++)) || true; fi
           done < <(_scope_impact_discover "$f" | sort -u)
         done < <(_scope_repo_files)
         ok "impact zone recorded: $added new file(s) across the declared scope"
@@ -623,10 +673,17 @@ cmd_scope() {
       shift
       local -a files=("$@")
       if [[ ${#files[@]} -eq 0 ]]; then
-        local f
+        # Everything the session changed: since its implementation checkpoint
+        # when one is recorded (the cycle commits task by task, so HEAD alone
+        # would audit nothing), plus staged and untracked files.
+        local f base
+        base="$(_scope_audit_base)"
+        [[ "$base" != HEAD ]] && echo "[devflow-ctl] auditing changes since checkpoint ${base:0:12}"
         while IFS= read -r f; do
           [[ -n "$f" ]] && files+=("$f")
-        done < <({ git diff --name-only HEAD 2>/dev/null; git diff --name-only --cached 2>/dev/null; } | sort -u)
+        done < <({ git diff --name-only "$base" 2>/dev/null
+                   git diff --name-only --cached 2>/dev/null
+                   git ls-files --others --exclude-standard 2>/dev/null; } | sort -u)
       fi
       local impact_list justified_list unjustified=() f jline hit
       impact_list="$(fm_list impact)"
