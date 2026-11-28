@@ -120,6 +120,8 @@ Fast-scan list of the most critical **BLOCK triggers** per standard. It is a fir
 - A new abstraction, config layer, or architectural pattern added with no current concrete requirement → §2 → WARN
 - Domain/business logic directly importing a specific ORM/framework/vendor SDK type → §4 → WARN
 - An optimization trading readability for speed with no profiling data or performance budget behind it → §5 → WARN
+- A behavior change applied to one copy of a duplicated fragment and not to its sibling → §1 → WARN
+- A new or changed function over the complexity threshold with untested branches → §11 → WARN
 
 ---
 

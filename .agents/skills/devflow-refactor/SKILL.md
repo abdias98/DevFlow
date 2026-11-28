@@ -42,6 +42,7 @@ The Refactorer supports the same three execution modes as every standalone agent
 - **Post-refactor (Step 7):** the same test, and the full suite, must **PASS** *after* the refactor — confirming behavior is unchanged. The commit does not happen until this is confirmed.
 - **Standard/CI:** auto-run both checkpoints; a failure at either one stops the refactor and escalates rather than proceeding.
 - **Pair:** tell the user the command at each checkpoint and wait for the pasted result. Do NOT commit until the post-refactor PASS is confirmed.
+- **Complexity, when the project gates it:** if the Stack Profile has a `Complexity Command`, run `devflow-ctl evidence run --kind complexity` (with `--path` for the refactored files when it takes `{files}`) at both checkpoints, and state in the final report whether the refactor brought the flagged functions under the project's threshold (`design-principles.md §11`). A refactor that leaves a function over it says why.
 
 When the project has **no** test infrastructure, both checkpoints are manual-verification instructions in the final report — there is no test to auto-run, in any mode.
 

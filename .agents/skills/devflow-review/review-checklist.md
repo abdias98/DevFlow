@@ -45,6 +45,8 @@ When a source's severity table has no trigger for a finding, the finding takes t
 - [ ] No dead, commented-out or speculative code (`design-principles.md §2`).
 - [ ] Each function, class or component has a single reason to change (`solid.md §1`); rendering, business rules and data access are not folded into one unit (`design-principles.md §3`).
 - [ ] No duplicated business rule, validation or calculation (`design-principles.md §1`).
+- [ ] A behavior change made to one copy of a duplicated fragment reached every copy — search for the siblings of each changed fragment, and read the duplication gate's report when it ran (`design-principles.md §1`).
+- [ ] Functions the diff adds or changes stay under the project's complexity threshold, or their branches are all tested; a complexity gate result is evidence, not recounted (`design-principles.md §11`).
 - [ ] No more machinery than the problem requires (`design-principles.md §5`).
 
 ### Security (OWASP Top 10)
@@ -73,6 +75,7 @@ When a source's severity table has no trigger for a finding, the finding takes t
 - [ ] Edge cases named in the spec/plan are covered (`testing.md §4`) *(plan)*.
 - [ ] A bug fix has a regression test that failed before the fix (`testing.md §5`).
 - [ ] Tests follow Arrange/Act/Assert, mock at port boundaries and are independent (`testing.md §2`, `testing.md §3`, `testing.md §6`).
+- [ ] When a mutation gate ran, each survivor on a changed behavior-relevant line was killed, removed or recorded as equivalent (`testing.md §15`).
 
 ### Correctness & Behavior
 Performed by subagent 4 following [correctness-guide.md](./correctness-guide.md) — blind pass (no spec/plan), then contrast pass. Findings are scenario-backed and classified with `rules.md` → Behavioral Impact Severity.
@@ -231,7 +234,7 @@ Save to `docs/devflow/reviews/YYYY-MM-DD-{slug}-review.md`:
 | 5a/5b/5c — Domain | ✅ {groups} / ⏭ no trigger | {list} | |
 
 - **Review path:** parallel / inline — **diff signals present:** {S1…S6 or "none"} (`adaptive-skills.md` → Objective Diff Signals)
-- **Deterministic checks:** `scan all` {clean / findings / skipped: {scanner}} · `scope audit` {clean / findings / n/a} · `traceability check` {clean / {N} rows uncovered / file missing}
+- **Deterministic checks:** `scan all` {clean / findings / skipped: {scanner}} · `scope audit` {clean / findings / n/a} · `traceability check` {clean / {N} rows uncovered / file missing} · quality gates `complexity` / `duplication` / `mutation` {passed / failed → findings / – not configured / reports only — no threshold}
 - **Visual diff:** ran / skipped — {no vision / no UI}
 - **Not covered:** {anything the review could not examine and why — or "nothing known"}
 

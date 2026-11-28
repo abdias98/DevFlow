@@ -1,10 +1,10 @@
 # DevFlow Engineering Standards: Design Principles (Technology-Agnostic)
 
-> **Version:** 1.2.0 | **Last Updated:** 2026-09-16
+> **Version:** 1.3.0 | **Last Updated:** 2026-11-26
 
 > **Note on examples:** All code-like fragments are illustrative. Replace them with the actual language/framework conventions of the detected stack.
 
-Apply these five transversal principles to **every** DevFlow cycle — lifecycle and standalone alike, in every phase from Brainstorm through Finalize. Unlike domain-specific standards (REST API, UI Design), none of these five is conditional on stack or feature type: they apply to every request, every review, every refactor.
+Apply these transversal principles to **every** DevFlow cycle — lifecycle and standalone alike, in every phase from Brainstorm through Finalize. Unlike domain-specific standards (REST API, UI Design), none of them is conditional on stack or feature type: they apply to every request, every review, every refactor.
 
 ## 1. DRY — Don't Repeat Yourself
 
@@ -12,10 +12,12 @@ Apply these five transversal principles to **every** DevFlow cycle — lifecycle
 - **DO:**
   - Extract a shared abstraction once a piece of logic or knowledge is duplicated a **third** time (the "rule of three"). Extracting on the second occurrence often guesses the wrong abstraction before the pattern is clear; waiting past the third lets drift set in.
   - Prefer duplicating simple, unlikely-to-change code over introducing a premature abstraction that couples two callers that don't actually share a reason to change together.
+  - When a change touches a fragment that has copies, check every copy in the same change: apply the same fix to each, or unify them. Inconsistent changes to clones are frequent and a measurable source of faults (Juergens et al., *Do Code Clones Matter?*, ICSE 2009); the duplication itself is not always harmful — many clones studied in practice were benign or helpful (Kapser & Godfrey, EMSE 2008) — so the defect to look for is the copy the change forgot. When the project has a duplication tool, its result is evidence (`devflow-ctl evidence → duplication`); its similarity threshold is the project's, since no published threshold has agreement behind it.
   - Treat two standards, two SKILL.md files, or two config files explaining the same rule the same way as duplication — DRY applies to documentation and configuration, not only to code (see [standards-dry-policy.md](../standards-dry-policy.md) for how this applies to DevFlow's own standards).
 - **DON'T:**
   - Apply DRY to **coincidental** similarity — two pieces of code that look alike today but represent different business rules that will diverge later should stay separate. Merging them creates a false coupling that breaks the moment one rule changes and the other doesn't. Prefer duplication over the wrong abstraction.
   - Chase 100% DRY at the cost of indirection (a generic helper with five boolean flags) that is harder to follow than the duplication it replaced.
+  - Delete duplication only to satisfy a similarity percentage — the number is a pointer to look, not a rule.
 
 ## 2. YAGNI — You Aren't Gonna Need It
 
@@ -66,6 +68,8 @@ When reviewing, verify:
 - [ ] Each module/function has one axis of change; unrelated concerns (I/O, business rules, presentation) are not folded into the same unit (§3).
 - [ ] Domain/business logic depends on interfaces the project owns, not directly on a specific framework/library/vendor's types (§4).
 - [ ] No solution carries more machinery than the stated problem requires — no indirection layer, generality, or optimization that a current requirement or a measurement does not pay for (§5).
+- [ ] A behavior change made to one copy of a duplicated fragment was made to every copy, or the copies were unified (§1).
+- [ ] No new or changed function exceeds the project's complexity threshold without its branches tested; a complexity gate result, when configured, is read as evidence (§11).
 
 ## 7. Severity Classification
 
@@ -74,8 +78,8 @@ Use when raising findings in code review or the Validation Gate. Always cite thi
 | Severity | Triggers |
 |----------|---------|
 | 🔴 **BLOCK** | *(none by default — these are design-quality principles, not correctness or safety invariants; a violation here degrades maintainability, it doesn't on its own cause data loss or a security breach. If a specific project's constraints make one of these non-negotiable, that project documents its own BLOCK trigger in `AGENTS.md`.)* |
-| 🟡 **WARN** | The same business rule, validation, or calculation independently reimplemented in 2+ places and already diverging (§1); a new abstraction, config layer, or architectural pattern added with no current concrete requirement for it (§2); domain/business logic directly importing a specific ORM/framework/vendor SDK type (§4); an optimization that trades readability for speed with no profiling data or performance budget behind it (§5) |
-| 🟢 **INFO** | A third near-identical occurrence of logic that hasn't been extracted yet — the rule-of-three threshold (§1); a module mixing two concerns that haven't caused a problem yet but will complicate the next change (§3); a vendor-specific type used correctly in an adapter/infrastructure file, flagged only to confirm the boundary is intentional (§4); a design that solves the requirement through noticeably more indirection than a simpler alternative would, where the extra machinery is not yet causing harm (§5) |
+| 🟡 **WARN** | The same business rule, validation, or calculation independently reimplemented in 2+ places and already diverging (§1); a new abstraction, config layer, or architectural pattern added with no current concrete requirement for it (§2); domain/business logic directly importing a specific ORM/framework/vendor SDK type (§4); an optimization that trades readability for speed with no profiling data or performance budget behind it (§5); a behavior change applied to one copy of a duplicated fragment and not to its sibling in the same codebase (§1); a new or changed function over the project's complexity threshold (10 when the project sets none) whose branches are not covered by tests (§11) |
+| 🟢 **INFO** | A third near-identical occurrence of logic that hasn't been extracted yet — the rule-of-three threshold (§1); a module mixing two concerns that haven't caused a problem yet but will complicate the next change (§3); a vendor-specific type used correctly in an adapter/infrastructure file, flagged only to confirm the boundary is intentional (§4); a design that solves the requirement through noticeably more indirection than a simpler alternative would, where the extra machinery is not yet causing harm (§5); a new or changed function over the complexity threshold whose branches are all tested — splitting it is still worth considering (§11) |
 
 ## 8. Applying This Standard with a Limited Scope
 
@@ -85,7 +89,8 @@ When reviewing or modifying code in a **specific set of files**, follow these co
 2. **Extracting a shared abstraction (DRY) that would live outside Core** is not automatically in scope — a third-occurrence duplication is real, but the extraction target may fall in the Impact Zone or Outside. Justify it as a coherence change only if leaving the duplication would make the Core change itself incoherent; otherwise, backlog it.
 3. **Removing genuinely unused speculative code (YAGNI) is always in scope** when it's inside a file you're already modifying — deleting dead flexibility nobody uses is a required cleanup, not an opportunistic change.
 4. **Simplifying (KISS) code you are already changing is in scope; simplifying code you are not is not.** Reducing the machinery of a function this task already modifies is ordinary cleanup. Rewriting an over-engineered module the task merely calls is a separate change — backlog it, so the simplification gets reviewed on its own merits rather than riding along inside an unrelated diff.
-5. **Do not perform a large-scale SoC/agnosticism refactor** (splitting a module, introducing a new port/interface layer across many callers) as a side effect of an unrelated task — propose it separately so the diff is reviewable on its own.
+5. **Complexity (§11) is judged on the functions the diff adds or changes.** A pre-existing complex function the task only calls is backlogged, not split as a side effect.
+6. **Do not perform a large-scale SoC/agnosticism refactor** (splitting a module, introducing a new port/interface layer across many callers) as a side effect of an unrelated task — propose it separately so the diff is reviewable on its own.
 
 **Handling violations outside the Core scope** (per [`rules.md`](../rules.md) → Scope-Locking — Three Zones): a file is either in the **Impact Zone** (a dependent or dependency of a file already in Core, discoverable via `devflow-ctl scope impact <file>`) or **Outside**.
 - **Impact Zone + one of the six closed coherence reasons** (broken caller, broken import, contract violation, duplicated logic the task just introduced, a test that now fails, a type/schema that must change together): fix it, then record `devflow-ctl scope justify <file> "<reason>"`.
@@ -100,6 +105,7 @@ Record these in the spec's **Design Decisions** and **Reusability Decisions** so
 - **Axis of change per module** — for each new or changed module, the one reason it would change (§3).
 - **Framework boundary** — which vendor, ORM or framework types may appear in which layer, and which ports the project owns instead (§4).
 - **Simplest sufficient design** — the least machinery that meets the requirements; any extra indirection names the current requirement or measurement that pays for it (§5).
+- **Complexity budget** — the threshold the project enforces (its complexity gate or linter rule, or 10 by default), and any function the design expects to exceed it, with why (§11).
 
 ## 10. Implementation Self-Check
 
@@ -110,3 +116,20 @@ Before marking a task done, the author of the code confirms:
 - [ ] Each changed unit can be described in one sentence without "and" joining unrelated concerns (§3).
 - [ ] No vendor SDK, ORM or framework type was imported into domain or business code (§4).
 - [ ] No layer only forwards calls to the next one; a reader can follow the change without the plan (§5).
+- [ ] Every copy of a fragment this change modified got the same change, or the copies were unified (§1).
+- [ ] Each function I added or changed is under the complexity threshold, or its branches are all tested and the reason it stays complex is stated (§11).
+
+## 11. Function Complexity
+
+- **What:** Every independent path through a function is one more case to understand and to test. A complex function with untested branches is where change risk concentrates: its untested paths change behavior without any test noticing.
+- **Basis and evidence:** cyclomatic complexity (McCabe, *A Complexity Measure*, IEEE TSE 1976) counts independent paths and so the minimum number of tests that cover them. NIST SP 500-235 (Watson & McCabe, *Structured Testing*, 1996, §2.5) keeps McCabe's limit of **10**, notes limits up to 15 have been used, and reserves anything above 10 for projects with specific advantages (experienced staff, formal design, a comprehensive test plan) that accept the extra testing effort — **consensus**, the number itself is not strongly validated. Cyclomatic complexity measures testability, not readability; cognitive complexity (Campbell, SonarSource) targets understandability and correlates with comprehension time (Muñoz Barón, Wyrich & Wagner, ESEM 2020) — **moderate**. CRAP (Savoia & Evans, crap4j, 2007) combines complexity and coverage into one risk score; it is a practitioner heuristic with no empirical validation found — **weak**, use it as a signal, never as a rule.
+- **DO:**
+  - Keep each function under the project's complexity threshold — the one its complexity gate or linter rule enforces, or 10 when the project sets none.
+  - Reduce an over-threshold function by splitting it along its decisions, by testing every branch, or both. Complexity with tested branches is a readability cost; complexity with untested branches is a correctness risk — fix the second first.
+  - Treat a flat multiway decision (one `switch`/`match` mapping cases to results) as the exception NIST names: it may exceed the number while staying easy to read; ask whether a table or polymorphism would read better, and leave it if not.
+  - Read the project's complexity gate, when configured, as evidence (`devflow-ctl evidence → complexity`) rather than recounting paths by hand.
+- **DON'T:**
+  - Split a function only to satisfy the number, scattering one decision across helpers that must be read together — that moves the complexity, it does not remove it (§5).
+  - Raise the threshold, or add a suppression, to make one function pass the gate (`error-handling.md` owns how a suppression must be justified).
+  - Treat a single metric value as proof that code is good or bad; the metric points where to look.
+
