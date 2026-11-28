@@ -1,4 +1,4 @@
-# Eval baselines — history 4.10.0 → 4.16.1
+# Eval baselines — history 4.10.0 → 4.24.0
 
 One file per DevFlow version records what the eval harness measured for it.
 This page is the index: which tasks exist, how each one calibrates, and — the
@@ -28,6 +28,10 @@ coverage, so removing or retyping a task shows up as a failing test.
 | `007-notes-import-cli` | cli | partial failure, data limits | 3/13 = 23% | 10/13 = 76% — `[partial failure]` atomic import | 13/13 = 100% |
 | `008-customer-lookup-cache` | backend | state transitions, side effects, partial failure | 3/15 = 20% | 12/15 = 80% — `[state transitions]` cache key | 15/15 = 100% |
 
+The design task `010-pricing-rule-extension` (Wave 26) is calibrated in
+[`4.24.0.md`](./4.24.0.md) §1; its naive reference misses two checks, `[clone]`
+and `[complexity]`, because one bolt-on causes both.
+
 Tasks `001` and `002` are routine first-shot work and are not part of the
 behavioural suite (see `eval/README.md`).
 
@@ -49,6 +53,7 @@ reference failed several checks would not say *which* class a run missed.
 | [4.15.1](./4.15.1.md) | — | No framework change; `install.sh` permission rules fixed for Claude Code and opencode | 003–008 | none (as 4.15.0 — same framework) |
 | [4.16.0](./4.16.0.md) | 22 | Framework memory traceable locally (project registry, cycle links) and shown in every project as a generated view | 003–008 | none — single-run tasks cannot exercise it |
 | [4.16.1](./4.16.1.md) | — | Installed skills finally use each editor's tool names (Claude Code: `AskUserQuestion`) | 003–008 | none — but see `4.16.1.md` on what this means for earlier runs |
+| [4.24.0](./4.24.0.md) | 26 | Quality-gate evidence (complexity, duplication, mutation) and design discipline (Design Fit, Domain Glossary, preparatory refactors); first design task | 003–008, 010 | none — 010 was only self-run during development |
 
 Calibration for a task is the same on every version — it scores the task's own
 references, not the framework — so the fixture/naive/correct columns in §1 hold
