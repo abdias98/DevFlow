@@ -1539,7 +1539,11 @@ write_spec_sections() { # write_spec_sections <file> <matrix-body>
   cat > "$1" << EOF
 ## Spec Digest
 ## Context
+## Design Fit
+**Verdict:** fits
 ## Architecture
+## Domain Glossary
+N/A — no new domain terms
 ## Data Structures
 ## Reusability Decisions
 ### State & Interaction Matrix
@@ -1644,7 +1648,11 @@ SCENARIO_ROWS='| # | Given | When | Then | Matrix row | Task | Test file |
   cat > "$BATS_TEST_TMPDIR/spec.md" << 'EOF'
 ## Spec Digest
 ## Context
+## Design Fit
+**Verdict:** fits
 ## Architecture
+## Domain Glossary
+N/A — no new domain terms
 ## Data Structures
 ## Reusability Decisions
 ### State & Interaction Matrix
@@ -1813,7 +1821,11 @@ write_api_spec() { # write_api_spec <file> <api-contract-body>
   cat > "$1" << EOF
 ## Spec Digest
 ## Context
+## Design Fit
+**Verdict:** fits
 ## Architecture
+## Domain Glossary
+N/A — no new domain terms
 ## Data Structures
 ## Reusability Decisions
 ### State & Interaction Matrix
@@ -2264,3 +2276,77 @@ EOF
   [ "$status" -eq 0 ]
   grep -q "Escape rate.*100% (1/1 cycles)" "$DEVFLOW_AGGREGATE_FILE"
 }
+
+# ── Artifacts check — design fit and domain glossary (F135, F136) ─────────────
+
+# spec_fit <file> <design-fit-body> [<glossary-body>]
+spec_fit() {
+  write_spec_sections "$1" "$MATRIX_ROWS"
+  local fit="$2" glossary="${3:-N/A — no new domain terms}"
+  awk -v fit="$fit" -v glo="$glossary" '
+    /^## Design Fit$/      { print; print fit; skip=1; next }
+    /^## Domain Glossary$/ { print; print glo; skip=1; next }
+    /^#/ { skip=0 }
+    !skip { print }
+  ' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
+@test "artifacts check spec: Design Fit and Domain Glossary are required sections" {
+  write_spec_sections "$BATS_TEST_TMPDIR/spec.md" "$MATRIX_ROWS"
+  grep -v -e '^## Design Fit' -e '^## Domain Glossary' "$BATS_TEST_TMPDIR/spec.md" > "$BATS_TEST_TMPDIR/s2.md"
+  run "$CTL" artifacts check spec "$BATS_TEST_TMPDIR/s2.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Design Fit"* ]]
+  [[ "$output" == *"Domain Glossary"* ]]
+}
+
+@test "artifacts check spec: a single fits or needs-restructure verdict passes" {
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "**Verdict:** fits"
+  run "$CTL" artifacts check spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 0 ]
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "**Verdict:** needs-restructure — pricing rules are a chain of ifs"
+  run "$CTL" artifacts check spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check spec: a missing, unfilled or ambiguous verdict fails" {
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "The design is probably fine."
+  run "$CTL" artifacts check spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"exactly one verdict line"* ]]
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "**Verdict:** fits | needs-restructure"
+  run "$CTL" artifacts check spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"exactly one verdict line"* ]]
+}
+
+@test "artifacts check spec: the glossary needs rows or an explicit N/A" {
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "**Verdict:** fits" "| Term | Definition | Name in code |
+|---|---|---|
+| Wholesale customer | buys at volume price | WholesaleCustomer |"
+  run "$CTL" artifacts check spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 0 ]
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "**Verdict:** fits" "Terms to be defined later."
+  run "$CTL" artifacts check spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'Domain Glossary' has neither table rows"* ]]
+}
+
+@test "artifacts check plan --spec: needs-restructure requires a preparatory refactor task" {
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "**Verdict:** needs-restructure"
+  write_plan_scenarios "$BATS_TEST_TMPDIR/plan.md" "$SCENARIO_ROWS"
+  run "$CTL" artifacts check plan "$BATS_TEST_TMPDIR/plan.md" --spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no task heading names the preparatory refactor"* ]]
+  sed -i.bak 's/^### Task 1: panel$/### Task 0: preparatory refactor — split the panel loader\n**Standards constraints:** `design-principles.md §13` — behavior-preserving\n### Task 1: panel/' "$BATS_TEST_TMPDIR/plan.md"
+  run "$CTL" artifacts check plan "$BATS_TEST_TMPDIR/plan.md" --spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check plan --spec: a spec that fits requires no refactor task" {
+  spec_fit "$BATS_TEST_TMPDIR/spec.md" "**Verdict:** fits"
+  write_plan_scenarios "$BATS_TEST_TMPDIR/plan.md" "$SCENARIO_ROWS"
+  run "$CTL" artifacts check plan "$BATS_TEST_TMPDIR/plan.md" --spec "$BATS_TEST_TMPDIR/spec.md"
+  [ "$status" -eq 0 ]
+}
+

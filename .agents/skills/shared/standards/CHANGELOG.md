@@ -4,6 +4,17 @@ Version history for all DevFlow engineering standards. Each standard's current v
 
 ---
 
+## 2.29.0 — 2026-11-26
+
+### Added — 2.29.0
+- **`design-principles.md`** (v1.3.0 → v1.4.0): new §12 *Subtract Before You Add* — remove what the change makes unused, delete instead of commenting out (Romano, Vendome, Scanniello & Poshyvanyk, IEEE TSE 2020; Fowler, *Remove Dead Code*); new §13 *Change the Design, Don't Bolt On* — judge design fit, preparatory refactor first, then the easy change (Beck via Fowler 2015; *The Mikado Method*, 2014). WARN at most. Refs: F134, F135, Wave 26.
+- **`clean-architecture.md`** (v2.4.1 → v2.5.0): new §12 *Domain Model & Language* — glossary terms in code, illegal states unconstructible (Evans, *DDD*; Minsky 2011); new §13 *Parse at the Boundary, Trust Inside; Pure Core* (King 2019; Bernhardt 2012). C2 cites §13. Refs: F136, F137, Wave 26.
+- **`error-handling.md`** (v1.4.1 → v1.5.0): new §15 *Suppressed Diagnostics* — narrowest suppression with its code and reason, self-expiring forms, no loosening of rules in the change they let pass (TypeScript, typescript-eslint, ESLint, mypy and Rust docs; Hu et al., FSE 2025). WARN at most. §1 cites `clean-architecture.md §12` for the design-time decision. Refs: F138, Wave 26.
+
+### Changed — 2.29.0
+- **`project-design.md`** (v2.4.1 → v2.4.2): §1 — following a valid pattern does not mean forcing a requirement into a module that does not model it; cites `design-principles.md §13`.
+- All sections appended; none renumbered.
+
 ## 2.28.0 — 2026-11-26
 
 ### Added — 2.28.0

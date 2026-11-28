@@ -10,13 +10,15 @@
 
 For each task in the plan:
 
+> **Preparatory-refactor tasks** (`### Task N: preparatory refactor — …`, scheduled when the spec's Design Fit is `needs-restructure` — `design-principles.md §13`) change structure, not behavior, so they have no Red phase: their characterization tests are written to **pass** before the change and must still pass after it. Run the existing suite (and any characterization test the task adds) before editing — green is the expected result, not a sign the task is already done — then make the change, run it again, and commit only when it is still green. Steps 4 and 9 below apply with "passes" as the expected outcome.
+
 ### 🔴 Red Phase (test creation)
 1. Read the task's `🧪 Tests for this Task` section from the plan.
 2. Copy the complete test code exactly as written — do NOT redesign it.
 3. Create the test file using `create_file` or add to existing with `edit`.
 4. **Standard mode:** Auto-execute the test to confirm it fails (red):
    > `{Test Command (single file)} {test path}`
-   - If the test PASSES unexpectedly → the feature already exists. Flag to user and skip this task.
+   - If the test PASSES unexpectedly → the feature already exists. Flag to user and skip this task. (Not for a preparatory-refactor task — see above.)
    - If the test FAILS → proceed. This is the expected red phase.
 5. **Pair mode:** Tell the user to run the test. Do NOT auto-execute.
 6. Register tests in session memory `test-registry.md` (status: FAIL expected → updated after Green).

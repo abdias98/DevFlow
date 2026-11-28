@@ -18,16 +18,41 @@ The spec document saved to `docs/devflow/specs/YYYY-MM-DD-{slug}-design.md` MUST
 - **API changes:** {endpoints added/modified, or "none"}
 - **UI changes:** {components added/modified, or "none"}
 - **Stateful units:** {units in the State & Interaction Matrix, or "none — stateless"}
+- **Design fit:** {fits | needs-restructure — one line}
 ```
 
 ### Context
 Business problem and why the feature exists.
 
+### Design Fit
+
+**Required** ([design-principles.md §13](<{{SKILLS_DIR}}/shared/standards/design-principles.md>)). Does the requirement fit the current design, or does the design need reshaping first?
+
+**Verdict:** {fits | needs-restructure} — {one line: why}
+
+If `needs-restructure`:
+- **Target:** what would have been built had this requirement existed from the start.
+- **Preparatory refactor:** the behavior-preserving steps that get there, in order, each provable with the existing tests green before and after. The Planner schedules them as the first tasks.
+- **What it removes:** branches, flags or code the new shape makes unnecessary ([design-principles.md §12](<{{SKILLS_DIR}}/shared/standards/design-principles.md>)).
+
+Keep exactly one verdict word on the `**Verdict:**` line — `devflow-ctl artifacts check spec` fails a missing or ambiguous one, and `artifacts check plan --spec` fails a `needs-restructure` plan with no preparatory-refactor task.
+
 ### Architecture
 High-level system design with data flow. Components, data structures, interfaces, and how data moves through layers.
 
+### Domain Glossary
+
+**Required** ([clean-architecture.md §12](<{{SKILLS_DIR}}/shared/standards/clean-architecture.md>)). The domain terms this feature introduces or changes, so the code uses the problem's language — one term, one concept.
+
+| Term | Definition (in the domain's words) | Name in code |
+|------|------------------------------------|--------------|
+
+Or exactly `N/A — no new domain terms` when the feature introduces none.
+
 ### Data Structures
 Complete definitions using the detected stack's terminology and naming conventions. Include code snippets.
+
+**Illegal states the model prevents:** {the states the domain forbids and how the types make them impossible to construct — e.g. a status enum instead of three booleans — or "N/A"} ([clean-architecture.md §12](<{{SKILLS_DIR}}/shared/standards/clean-architecture.md>)). **Parse point:** {where each entry of outside data becomes a domain type} ([clean-architecture.md §13](<{{SKILLS_DIR}}/shared/standards/clean-architecture.md>)).
 
 ### Reusability Decisions
 
@@ -121,7 +146,7 @@ Steps to undo migration/revert API, restore previous behavior, verify rollback s
 
 | Standard | Why it applies (domain signal) | Decisions taken (from its Design-Time Decisions) | Where in this spec |
 |----------|--------------------------------|---------------------------------------------------|--------------------|
-| `design-principles.md` | production code changes | {single owner per rule, what is deliberately not built, simplest sufficient design} | Reusability Decisions, Design Decisions |
+| `design-principles.md` | production code changes | {single owner per rule, what is deliberately not built, simplest sufficient design, design fit, what the change removes, complexity budget} | Design Fit, Reusability Decisions, Design Decisions |
 
 A standard whose decisions already have a dedicated section (e.g. `concurrency.md` → Concurrency Strategy, `rest-api.md` → API Contract) gets a row that points there instead of repeating it. An empty table fails `devflow-ctl artifacts check spec`.
 

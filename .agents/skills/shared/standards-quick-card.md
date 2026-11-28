@@ -122,6 +122,8 @@ Fast-scan list of the most critical **BLOCK triggers** per standard. It is a fir
 - An optimization trading readability for speed with no profiling data or performance budget behind it → §5 → WARN
 - A behavior change applied to one copy of a duplicated fragment and not to its sibling → §1 → WARN
 - A new or changed function over the complexity threshold with untested branches → §11 → WARN
+- Code the diff itself leaves dead or commented out → §12 → WARN
+- A new requirement wedged in as one more special case where the spec said `needs-restructure` → §13 → WARN
 
 ---
 

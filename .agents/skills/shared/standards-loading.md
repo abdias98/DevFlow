@@ -24,7 +24,7 @@ This document is the single definition of **when a full standard is loaded**. An
 |----------|------------------------|
 | [design-principles.md](./standards/design-principles.md) | adds or modifies production code (always — transversal) |
 | [solid.md](./standards/solid.md) | adds or modifies a class, module, function or component with behavior |
-| [clean-architecture.md](./standards/clean-architecture.md) | adds or moves code across layers, adds an import between layers, or introduces a port/adapter |
+| [clean-architecture.md](./standards/clean-architecture.md) | adds or moves code across layers, adds an import between layers, or introduces a port/adapter; adds or changes a domain type (entity, value object, enum of domain states); or adds a point where outside data enters |
 | [project-design.md](./standards/project-design.md) | adds a file, module or folder, or changes where a responsibility lives |
 | [testing.md](./standards/testing.md) | adds or modifies tests, or modifies production logic (which needs tests) |
 | [security.md](./standards/security.md) | handles external input, authentication/authorization, secrets, sensitive data, queries or commands built from input, file paths, deserialization, or exposes data (always consider — scan its Quick Card triggers on every change) |

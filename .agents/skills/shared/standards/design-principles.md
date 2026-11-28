@@ -1,6 +1,6 @@
 # DevFlow Engineering Standards: Design Principles (Technology-Agnostic)
 
-> **Version:** 1.3.0 | **Last Updated:** 2026-11-26
+> **Version:** 1.4.0 | **Last Updated:** 2026-11-26
 
 > **Note on examples:** All code-like fragments are illustrative. Replace them with the actual language/framework conventions of the detected stack.
 
@@ -70,6 +70,8 @@ When reviewing, verify:
 - [ ] No solution carries more machinery than the stated problem requires — no indirection layer, generality, or optimization that a current requirement or a measurement does not pay for (§5).
 - [ ] A behavior change made to one copy of a duplicated fragment was made to every copy, or the copies were unified (§1).
 - [ ] No new or changed function exceeds the project's complexity threshold without its branches tested; a complexity gate result, when configured, is read as evidence (§11).
+- [ ] Code the change leaves unused — branches, flags, parameters, functions, commented-out blocks — was removed in the same change (§12).
+- [ ] A requirement the existing design did not anticipate was met by restructuring first (preparatory refactor, behavior-preserving) rather than by another special case wedged into it (§13).
 
 ## 7. Severity Classification
 
@@ -78,8 +80,8 @@ Use when raising findings in code review or the Validation Gate. Always cite thi
 | Severity | Triggers |
 |----------|---------|
 | 🔴 **BLOCK** | *(none by default — these are design-quality principles, not correctness or safety invariants; a violation here degrades maintainability, it doesn't on its own cause data loss or a security breach. If a specific project's constraints make one of these non-negotiable, that project documents its own BLOCK trigger in `AGENTS.md`.)* |
-| 🟡 **WARN** | The same business rule, validation, or calculation independently reimplemented in 2+ places and already diverging (§1); a new abstraction, config layer, or architectural pattern added with no current concrete requirement for it (§2); domain/business logic directly importing a specific ORM/framework/vendor SDK type (§4); an optimization that trades readability for speed with no profiling data or performance budget behind it (§5); a behavior change applied to one copy of a duplicated fragment and not to its sibling in the same codebase (§1); a new or changed function over the project's complexity threshold (10 when the project sets none) whose branches are not covered by tests (§11) |
-| 🟢 **INFO** | A third near-identical occurrence of logic that hasn't been extracted yet — the rule-of-three threshold (§1); a module mixing two concerns that haven't caused a problem yet but will complicate the next change (§3); a vendor-specific type used correctly in an adapter/infrastructure file, flagged only to confirm the boundary is intentional (§4); a design that solves the requirement through noticeably more indirection than a simpler alternative would, where the extra machinery is not yet causing harm (§5); a new or changed function over the complexity threshold whose branches are all tested — splitting it is still worth considering (§11) |
+| 🟡 **WARN** | The same business rule, validation, or calculation independently reimplemented in 2+ places and already diverging (§1); a new abstraction, config layer, or architectural pattern added with no current concrete requirement for it (§2); domain/business logic directly importing a specific ORM/framework/vendor SDK type (§4); an optimization that trades readability for speed with no profiling data or performance budget behind it (§5); a behavior change applied to one copy of a duplicated fragment and not to its sibling in the same codebase (§1); a new or changed function over the project's complexity threshold (10 when the project sets none) whose branches are not covered by tests (§11); code the diff itself leaves dead — unreachable branches, unused parameters or functions, commented-out blocks (§12); a new requirement added as one more special case (`if`, flag, type check) in a unit the spec marked `needs-restructure`, without the planned preparatory refactor (§13) |
+| 🟢 **INFO** | A third near-identical occurrence of logic that hasn't been extracted yet — the rule-of-three threshold (§1); a module mixing two concerns that haven't caused a problem yet but will complicate the next change (§3); a vendor-specific type used correctly in an adapter/infrastructure file, flagged only to confirm the boundary is intentional (§4); a design that solves the requirement through noticeably more indirection than a simpler alternative would, where the extra machinery is not yet causing harm (§5); a new or changed function over the complexity threshold whose branches are all tested — splitting it is still worth considering (§11); pre-existing dead code in a file the diff touches, outside what the change made unused — noted, not deleted outside scope (§12) |
 
 ## 8. Applying This Standard with a Limited Scope
 
@@ -105,6 +107,8 @@ Record these in the spec's **Design Decisions** and **Reusability Decisions** so
 - **Axis of change per module** — for each new or changed module, the one reason it would change (§3).
 - **Framework boundary** — which vendor, ORM or framework types may appear in which layer, and which ports the project owns instead (§4).
 - **Simplest sufficient design** — the least machinery that meets the requirements; any extra indirection names the current requirement or measurement that pays for it (§5).
+- **Design fit** — whether the requirement fits the current design (`fits`) or needs it restructured first (`needs-restructure`), what would have been built had the requirement existed from the start, and the behavior-preserving steps that get there (§13).
+- **What the change removes** — code, flags or paths the new design makes unnecessary (§12).
 - **Complexity budget** — the threshold the project enforces (its complexity gate or linter rule, or 10 by default), and any function the design expects to exceed it, with why (§11).
 
 ## 10. Implementation Self-Check
@@ -117,6 +121,8 @@ Before marking a task done, the author of the code confirms:
 - [ ] No vendor SDK, ORM or framework type was imported into domain or business code (§4).
 - [ ] No layer only forwards calls to the next one; a reader can follow the change without the plan (§5).
 - [ ] Every copy of a fragment this change modified got the same change, or the copies were unified (§1).
+- [ ] Nothing my change made unused is left behind, and no code was commented out instead of deleted (§12).
+- [ ] If the plan included a preparatory refactor, it landed in its own behavior-preserving step, with the regression suite green before and after, before the feature change (§13).
 - [ ] Each function I added or changed is under the complexity threshold, or its branches are all tested and the reason it stays complex is stated (§11).
 
 ## 11. Function Complexity
@@ -130,6 +136,33 @@ Before marking a task done, the author of the code confirms:
   - Read the project's complexity gate, when configured, as evidence (`devflow-ctl evidence → complexity`) rather than recounting paths by hand.
 - **DON'T:**
   - Split a function only to satisfy the number, scattering one decision across helpers that must be read together — that moves the complexity, it does not remove it (§5).
-  - Raise the threshold, or add a suppression, to make one function pass the gate (`error-handling.md` owns how a suppression must be justified).
+  - Raise the threshold, or add a suppression, to make one function pass the gate (`error-handling.md §15` owns how a suppression must be justified).
   - Treat a single metric value as proof that code is good or bad; the metric points where to look.
+
+## 12. Subtract Before You Add
+
+- **What:** Code nobody needs still costs: every reader must work out that it is unused before they can ignore it, and every change must keep it compiling. Removing what a change makes unnecessary is part of the change.
+- **Basis and evidence:** in a multi-study investigation (interviews plus controlled experiments), dead code hindered source-code comprehensibility, and the authors recommend avoiding it and using detection tools (Romano, Vendome, Scanniello & Poshyvanyk, *A Multi-Study Investigation into Dead Code*, IEEE TSE 46(1), 2020) — **moderate**; the effect on maintainability was mixed, with harm reported when developers work on unfamiliar code. *Remove Dead Code* is a catalogued refactoring (Fowler, *Refactoring*, 2nd ed.) — **consensus**.
+- **DO:**
+  - Before adding a branch, parameter or flag, check whether the change lets you remove one instead — a simpler shape that absorbs the new case is better than one more case.
+  - Delete what the change leaves unused, in the same change: unreachable branches, parameters no caller passes, functions no caller calls, feature flags whose rollout is over.
+  - Delete code instead of commenting it out — version control keeps the history.
+  - Delete code that a surviving mutant shows nothing depends on, rather than writing a test that pins it (`testing.md §15`).
+- **DON'T:**
+  - Keep code "in case we need it again" — that is the speculative flexibility YAGNI (§2) forbids, after the fact.
+  - Delete code outside the change's scope because it looks unused: confirm it has no caller (search, reflection, configuration, public API consumers), and backlog it when it is outside Core (§8).
+
+## 13. Change the Design, Don't Bolt On
+
+- **What:** A requirement the current design did not anticipate, added as one more special case, makes the design a little less true each time: the next reader sees a structure that no longer matches the problem. When the requirement does not fit, the right move is usually to reshape the design so it would have fitted, then add the requirement.
+- **Basis and evidence:** "make the change easy (warning: this may be hard), then make the easy change" (Kent Beck, quoted and worked through in Fowler, *An example of preparatory refactoring*, martinfowler.com, 2015); prerequisite restructurings mapped and delivered in safe steps (Ellnestam & Brolund, *The Mikado Method*, Manning, 2014) — **consensus** (practitioner guidance; no controlled study compares the two approaches).
+- **DO:**
+  - At design time, ask whether the requirement fits the current design. If not, ask what would have been built had the requirement existed from the start, and record the answer as the target (`needs-restructure`).
+  - Get there with a **preparatory refactor** first — behavior-preserving steps, each with the existing tests green before and after — and only then add the requirement as the easy change.
+  - Split a large restructuring into pieces that can each be delivered and reviewed on their own; map their prerequisites first when one change forces another.
+  - Leave a design that already fits as it is — this is a check, not a mandate to rewrite.
+- **DON'T:**
+  - Add the new case as another `if`, flag or type check inside a unit whose structure does not model it, when the spec has identified that the design does not fit.
+  - Mix the restructuring and the new behavior in one step — a reviewer cannot tell which change broke what.
+  - Rewrite from scratch when a sequence of small, tested restructurings gets there; the larger the jump, the less of it the tests can vouch for.
 
