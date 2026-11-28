@@ -258,6 +258,13 @@ if [ -d "$MEMORY_HOME" ]; then
       echo "  ✓ Purged framework memory: $MEMORY_HOME"
     fi
   else
+    # This profile is gone: drop its entry from the installs registry, so
+    # `devflow-ctl update` no longer lists it as an install to update.
+    _uninstalled_id="$(parse_yaml_value "$SELECTED_PROFILE" "" "id")"
+    if [[ -n "$_uninstalled_id" && -f "$MEMORY_HOME/installs/$_uninstalled_id" ]]; then
+      rm -f "$MEMORY_HOME/installs/$_uninstalled_id"
+      echo "  ✓ Removed from the installs registry: $_uninstalled_id"
+    fi
     echo "  • Kept framework memory: $MEMORY_HOME (shared by every editor; pass --purge-memory to delete it)"
   fi
 fi

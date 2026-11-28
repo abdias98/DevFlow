@@ -26,6 +26,7 @@ DevFlow/
 │   ├── devflow-templates/       # Standalone template agent (also bootstraps knowledge base)
 │   ├── devflow-reverse/         # Standalone reverse engineering agent
 │   ├── devflow-tutorial/        # Standalone tutorial agent
+│   ├── devflow-update/          # Utility: update this editor's install to the latest release
 │   └── shared/                  # Common rules, conventions, patterns, and standards
 │       ├── rules.md             # Framework-wide rules (modes, scope-lock, progress honesty, etc.)
 │       ├── memory-conventions.md
@@ -219,6 +220,10 @@ All standalone agents follow the **Critical Friend Principle**: challenge the us
 | Reverse Agent | `/devflow-reverse` | Analyze undocumented project — generate AGENTS.md + specs |
 
 See each agent's `SKILL.md` for detailed procedures.
+
+### Utility: `/devflow-update`
+
+Not an engineering agent: it opens no session and writes no project file. It updates the DevFlow install of the editor it runs in to the latest published release. `devflow-ctl update` reads the profile and the installed version from the install's `.devflow-environment`, resolves the latest release (GitHub `releases/latest`, else the highest `vX.Y.Z` tag) and runs that release's `install.sh` with `DEVFLOW_REF=<tag> --editor <profile> --yes`, the same run as a pinned manual install. `install.sh` records each install (profile, skills dir, version, ref, commit) in `$DEVFLOW_HOME/installs/<profile>`, so `update --check` also lists the other installs on the machine. The skill shows the release notes in between and asks for approval before installing; it never downgrades unless a tag is requested.
 
 ## Deterministic Enforcement (`devflow-ctl`)
 

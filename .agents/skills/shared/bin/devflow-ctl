@@ -66,6 +66,7 @@
 #   clean [--force]                                  Remove sessions unlocked/stale ≥30 min (never `status: cancelled`); --force removes all
 #   scan [secrets|sca|sast|all]                      Deterministic security scan (exit 1 on findings)
 #   doctor                                           Diagnose install/session health (exit 1 on failures)
+#   update [--check] [--ref <tag>] [--editor <p>]    Reinstall this profile at the latest release (--check: exit 1 if one is pending)
 #
 # Gates:    validation (pending|passed|blocked|accepted-risks)
 #           confirmation, plan_approval (pending|approved|rejected)
@@ -4397,6 +4398,175 @@ cmd_pr() {
   esac
 }
 
+# ── Update ────────────────────────────────────────────────────────────────────
+# `update` reinstalls the profile this devflow-ctl belongs to at the latest
+# published release — the same run as a pinned manual install (README → Method 3:
+# DEVFLOW_REF=<tag> install.sh), with the profile chosen for the user. The
+# profile and the installed version come from this install's
+# .devflow-environment; other installs on the machine from the installs registry
+# install.sh keeps in the framework memory home ($MEM_HOME/installs/<profile>).
+
+UPD_DEFAULT_REPO="https://github.com/abdias98/DevFlow.git"
+
+_upd_marker_get() { # _upd_marker_get <key> — value from this install's marker, or empty
+  [[ -f "$ENV_FILE" ]] || return 0
+  sed -n "s/^$1:[[:space:]]*//p" "$ENV_FILE" | head -1
+}
+
+_upd_install_get() { # _upd_install_get <profile> <key> — value from the installs registry, or empty
+  local f="$MEM_HOME/installs/$1"
+  [[ -f "$f" ]] || return 0
+  sed -n "s/^$2=//p" "$f" | head -1
+}
+
+_upd_repo() {
+  if [[ -n "${DEVFLOW_REPO:-}" ]]; then echo "$DEVFLOW_REPO"; return; fi
+  local r; r="$(_mem_config_get source_repo)"
+  echo "${r:-$UPD_DEFAULT_REPO}"
+}
+
+# _upd_semver_cmp <a> <b> — prints -1, 0 or 1. Leading "v" ignored; anything
+# that is not X.Y.Z compares as unknown (prints "?").
+_upd_semver_cmp() {
+  local a="${1#v}" b="${2#v}"
+  [[ "$a" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$b" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "?"; return; }
+  local i
+  local -a x y
+  IFS=. read -r -a x <<<"$a"
+  IFS=. read -r -a y <<<"$b"
+  for i in 0 1 2; do
+    if (( 10#${x[$i]} > 10#${y[$i]} )); then echo 1; return; fi
+    if (( 10#${x[$i]} < 10#${y[$i]} )); then echo -1; return; fi
+  done
+  echo 0
+}
+
+# _upd_github_slug <repo-url> — "owner/name" for a github.com URL, empty otherwise.
+_upd_github_slug() {
+  local s
+  s="$(sed -nE 's#^(https?://|ssh://git@|git@)github\.com[:/]([^/]+)/([^/]+)$#\2/\3#p' <<<"$1")"
+  echo "${s%.git}"
+}
+
+# _upd_latest <repo> — prints "<tag> <source>" for the latest published release.
+# GitHub's releases/latest skips drafts and prereleases; when it can't answer (no
+# network, rate limit, not GitHub, DEVFLOW_RELEASE_API=off) the highest vX.Y.Z
+# tag from git ls-remote stands in. DEVFLOW_GITHUB_API overrides the API root.
+_upd_latest() {
+  local repo="$1" slug tag=""
+  slug="$(_upd_github_slug "$repo")"
+  if [[ -n "$slug" && "${DEVFLOW_RELEASE_API:-on}" != "off" ]] && command -v curl >/dev/null 2>&1; then
+    tag="$(curl -fsSL --max-time 15 -H 'Accept: application/vnd.github+json' \
+             "${DEVFLOW_GITHUB_API:-https://api.github.com}/repos/$slug/releases/latest" 2>/dev/null \
+           | sed -nE 's/^[[:space:]]*"tag_name":[[:space:]]*"([^"]+)".*/\1/p' | head -1 || true)"
+    if [[ -n "$tag" ]]; then echo "$tag release"; return 0; fi
+  fi
+  command -v git >/dev/null 2>&1 || return 1
+  tag="$(git ls-remote --tags --refs "$repo" 'v*' 2>/dev/null \
+         | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' \
+         | LC_ALL=C sort -t. -k1.2,1n -k2,2n -k3,3n | tail -1 || true)"
+  [[ -n "$tag" ]] || return 1
+  echo "$tag tag"
+}
+
+cmd_update() {
+  local check=0 ref="" editor=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --check) check=1; shift ;;
+      --ref) ref="${2:-}"; shift 2 || die "update: --ref needs a value" ;;
+      --editor) editor="${2:-}"; shift 2 || die "update: --editor needs a value" ;;
+      *) die "usage: devflow-ctl update [--check] [--ref <tag>] [--editor <profile>]" ;;
+    esac
+  done
+  # Both values reach git and install.sh — keep them to plain ref/id characters.
+  [[ -z "$ref" || "$ref" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || die "update: invalid --ref '$ref'"
+  [[ -z "$editor" || "$editor" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "update: invalid --editor '$editor'"
+
+  _detect_env_file
+  local current profile installed installed_from
+  current="$(_upd_marker_get profile)"
+  profile="${editor:-$current}"
+  [[ -n "$profile" ]] || die "update: no profile — this devflow-ctl has no .devflow-environment marker (run install.sh once, or pass --editor <profile>)"
+
+  if [[ "$profile" == "$current" ]]; then
+    installed="$(_upd_marker_get version)"; installed_from="marker"
+  fi
+  if [[ -z "${installed:-}" ]]; then
+    installed="$(_upd_install_get "$profile" version)"; installed_from="installs registry"
+  fi
+  if [[ -z "$installed" && "$profile" == "$current" ]]; then
+    # Installs older than this command recorded the version once per machine only.
+    installed="$(_mem_config_get version)"; installed_from="machine-wide config (last install of any profile)"
+  fi
+  [[ -n "$installed" ]] || { installed="unknown"; installed_from="not recorded"; }
+
+  local repo latest source
+  repo="$(_upd_repo)"
+  if [[ -n "$ref" ]]; then
+    latest="$ref"; source="requested"
+  else
+    read -r latest source < <(_upd_latest "$repo" || true) || true
+    [[ -n "${latest:-}" ]] || die "update: could not resolve the latest release of $repo (network? set --ref <tag>)"
+  fi
+
+  local cmp status
+  cmp="$(_upd_semver_cmp "$installed" "$latest")"
+  case "$cmp" in
+    0)  status="up-to-date" ;;
+    -1) status="update-available" ;;
+    1)  status="ahead" ;;
+    *)  status="unknown" ;;
+  esac
+  [[ "$source" == "requested" && "$cmp" != "0" ]] && status="requested"
+
+  echo "profile: $profile"
+  echo "installed: $installed ($installed_from)"
+  echo "latest: $latest ($source)"
+  echo "repo: $repo"
+  echo "status: $status"
+
+  # Other installs on this machine, so the user can update them with --editor.
+  if [[ -d "$MEM_HOME/installs" ]]; then
+    local f p v
+    for f in "$MEM_HOME/installs"/*; do
+      [[ -f "$f" ]] || continue
+      p="$(basename "$f")"
+      [[ "$p" == "$profile" ]] && continue
+      v="$(_upd_install_get "$p" version)"
+      echo "other install: $p ${v:-unknown} → $(_upd_install_get "$p" skills_dir)"
+    done
+  fi
+
+  if [[ "$check" -eq 1 ]]; then
+    [[ "$status" == "update-available" || "$status" == "unknown" ]] && exit 1
+    return 0
+  fi
+
+  case "$status" in
+    up-to-date) ok "$profile is already at $latest — nothing to install"; return 0 ;;
+    ahead) ok "$profile ($installed) is ahead of $latest — not downgrading (pass --ref $latest to force)"; return 0 ;;
+  esac
+
+  command -v git >/dev/null 2>&1 || die "update: git is required"
+  local tmp rc=0
+  tmp="$(mktemp -d)"
+  # shellcheck disable=SC2064 # expand now: $tmp is local and gone when the trap runs
+  trap "rm -rf '$tmp'" EXIT
+  echo ""
+  echo "📥 Fetching install.sh at $latest ..."
+  git clone -q --depth 1 --branch "$latest" "$repo" "$tmp/src" 2>/dev/null \
+    || die "update: could not clone $repo at '$latest'"
+  [[ -f "$tmp/src/install.sh" ]] || die "update: $latest has no install.sh"
+  # Run the installer of the release itself, as a remote install (process
+  # substitution, so it clones DEVFLOW_REF and verifies a signed tag exactly
+  # like Method 3). --yes: the profile is already chosen, and the installer's
+  # profile-collision guard refuses rather than mixing profiles.
+  DEVFLOW_REPO="$repo" DEVFLOW_REF="$latest" bash <(cat "$tmp/src/install.sh") --editor "$profile" --yes || rc=$?
+  [[ "$rc" -eq 0 ]] || die "update: install.sh failed (exit $rc) — the previous install may be partially overwritten; re-run 'devflow-ctl update --ref $latest'"
+  ok "$profile updated: $installed → $latest"
+}
+
 # ── Dispatch ──────────────────────────────────────────────────────────────────
 
 CMD="${1:-help}"; shift || true
@@ -4424,6 +4594,7 @@ case "$CMD" in
   clean)      cmd_clean "$@" ;;
   scan)       cmd_scan "$@" ;;
   doctor)     cmd_doctor "$@" ;;
+  update)     cmd_update "$@" ;;
   version)    echo "devflow-ctl schema v$SCHEMA_VERSION" ;;
   help|--help|-h) awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0" ;;
   *) die "unknown command '$CMD' — run 'devflow-ctl help'" ;;

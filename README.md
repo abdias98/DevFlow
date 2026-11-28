@@ -136,6 +136,12 @@ Runs all phases: Brainstorm → Architect → Plan+TDD → ⏸️ Confirm → Im
 /devflow-feature      Implement a small-medium feature (lightweight TDD)
 ```
 
+### Keep DevFlow up to date
+```
+/devflow-update       Update this editor's install to the latest release (asks first)
+/devflow-update check Only compare the installed version with the latest release
+```
+
 ### Bring PR reviews back into DevFlow
 
 When a PR from a DevFlow cycle gets reviewed — by a person or another review agent — the findings come back into the framework: escapes per cycle, lessons in the project's knowledge base and in the framework memory.
@@ -290,7 +296,8 @@ DevFlow is installed **globally** in your selected editor, available in **all wo
 **Installed items:**
 - 19 specialized sub-agent skills total: 1 orchestration role (Orchestrator) + 7 lifecycle phase agents (Brainstormer, Architect, Planner, Implementer, Reviewer, Debugger, Finalizer) + Tester (manual helper) + 10 standalone agents (Refactorer, Bug-Fixer, Feature, Performance, Migration, Contract, Documentation, Template, Tutorial, Reverse). The Validation Gate (Phase 2) is run by the Orchestrator.
 - 7 canonical pattern files in `shared/`: parallel-subagents, verifier-subagent, environment-probe, autonomous-mode, vision-verification, adaptive-skills, plus rules and memory conventions.
-- `devflow-ctl` CLI for deterministic enforcement (gates, scope, iterations, locks, capabilities, knowledge).
+- `devflow-ctl` CLI for deterministic enforcement (gates, scope, iterations, locks, capabilities, knowledge) and `devflow-ctl update`.
+- The `/devflow-update` utility skill, which updates the install to the latest release.
 - Prompt templates for all lifecycle phases and standalone workflows.
 - 3-tier permission snippets (allow/ask/deny) for editor auto-approval configuration.
 
@@ -484,7 +491,14 @@ MIT License — See [LICENSE](./LICENSE)
 Check that the target directory is writable. The installer prints the exact path it's writing to.
 
 ### Want to update?
-Run the install script again — it will overwrite with the latest version.
+Run `/devflow-update` from your editor. It detects the profile of the install it runs in (Claude Code, opencode, VS Code, ...), shows the release notes since your version and, once you approve, reinstalls that profile at the latest release — the same run as Method 3. Without the editor:
+
+```bash
+~/.claude/commands/shared/bin/devflow-ctl update --check   # path of your profile's skills dir
+~/.claude/commands/shared/bin/devflow-ctl update
+```
+
+Running the install script again also works; it overwrites the install with whatever ref it is given.
 
 ---
 

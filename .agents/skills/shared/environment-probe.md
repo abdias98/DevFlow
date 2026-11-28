@@ -46,7 +46,12 @@ vision: true
 terminal: true
 filesystem: true
 runtime: true
+version: 4.24.0
+ref: v4.24.0
+commit: 75b09f9…
 ```
+
+`version`, `ref` (the tag or branch installed, or `local` for an install from a clone) and `commit` are not capabilities: they record what was installed, and `devflow-ctl update` reads them to compare the install with the latest release.
 
 ### 3. Reading (runtime)
 

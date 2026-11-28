@@ -349,6 +349,17 @@ else
   SOURCE_DIR="$TEMP_DIR"
 fi
 
+# What is being installed — resolved once from package.json (never hardcoded)
+# and recorded per profile in .devflow-environment and the installs registry,
+# so `devflow-ctl update` knows each install's version.
+if command -v python3 >/dev/null 2>&1; then
+  INSTALL_VERSION=$(python3 -c "import json;print(json.load(open('$SOURCE_DIR/package.json')).get('version',''))" 2>/dev/null)
+else
+  INSTALL_VERSION=$(sed -n 's/^[[:space:]]*"version": *"\([^"]*\)".*/\1/p' "$SOURCE_DIR/package.json" 2>/dev/null | head -1)
+fi
+if [ "$SOURCE_DIR" = "$SCRIPT_DIR" ]; then INSTALL_REF="local"; else INSTALL_REF="$DEVFLOW_REF"; fi
+INSTALL_COMMIT="$(git -C "$SOURCE_DIR" rev-parse HEAD 2>/dev/null || true)"
+
 # Scan all profiles (installed or not)
 ALL_PROFILES=()
 INSTALLED_PROFILES=()
@@ -544,13 +555,7 @@ if [ "$_legacy_found" -eq 1 ]; then
   fi
   
 
-  # Resolve the current version from package.json — never hardcode it here.
-  if command -v python3 >/dev/null 2>&1; then
-    DEVFLOW_VERSION=$(python3 -c "import json;print(json.load(open('$SOURCE_DIR/package.json')).get('version',''))" 2>/dev/null)
-  else
-    DEVFLOW_VERSION=$(sed -n 's/^[[:space:]]*"version": *"\([^"]*\)".*/\1/p' "$SOURCE_DIR/package.json" 2>/dev/null | head -1)
-  fi
-  echo "✅ Cleanup complete. Installing v${DEVFLOW_VERSION:-latest}..."
+  echo "✅ Cleanup complete. Installing v${INSTALL_VERSION:-latest}..."
   echo ""
 fi
 
@@ -618,28 +623,43 @@ vision: ${CAP_VISION:-unknown}
 terminal: ${CAP_TERMINAL:-unknown}
 filesystem: ${CAP_FILESYSTEM:-unknown}
 runtime: ${CAP_RUNTIME:-unknown}
+version: ${INSTALL_VERSION:-unknown}
+ref: ${INSTALL_REF}
+commit: ${INSTALL_COMMIT:-unknown}
 EOF
   echo "  ✓ Wrote environment marker: shared/.devflow-environment (profile: $EDITOR_ID)"
 fi
 
 # ── Framework memory home (shared/framework-memory.md) ───────────────────────
 # Created once, never overwritten: only config is refreshed. source_dir lets a
-# session find the DevFlow clone to promote confirmed lessons into (PR).
+# session find the DevFlow clone to promote confirmed lessons into (PR). A
+# remote install (curl, `devflow-ctl update`) keeps the clone an earlier local
+# install recorded, as long as it still exists.
 if mkdir -p "$MEMORY_HOME/memory/entries" 2>/dev/null; then
+  if [ "$SOURCE_DIR" = "$SCRIPT_DIR" ]; then
+    _source_dir="$SOURCE_DIR"
+  else
+    _source_dir="$(sed -n 's/^source_dir=//p' "$MEMORY_HOME/config" 2>/dev/null | head -1)"
+    [ -n "$_source_dir" ] && [ -d "$_source_dir/.agents/skills" ] || _source_dir=""
+  fi
+  _installed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   {
-    if [ "$SOURCE_DIR" = "$SCRIPT_DIR" ]; then
-      echo "source_dir=$SOURCE_DIR"
-    else
-      echo "source_dir="
-    fi
+    echo "source_dir=$_source_dir"
     echo "source_repo=$DEVFLOW_REPO"
-    if command -v python3 >/dev/null 2>&1; then
-      echo "version=$(python3 -c "import json;print(json.load(open('$SOURCE_DIR/package.json')).get('version',''))" 2>/dev/null)"
-    else
-      echo "version=$(sed -n 's/^[[:space:]]*"version": *"\([^"]*\)".*/\1/p' "$SOURCE_DIR/package.json" 2>/dev/null | head -1)"
-    fi
-    echo "installed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "version=$INSTALL_VERSION"
+    echo "installed_at=$_installed_at"
   } > "$MEMORY_HOME/config"
+  # Installs registry: one file per profile, so `devflow-ctl update` can list
+  # every install on this machine and the version each one is at.
+  if mkdir -p "$MEMORY_HOME/installs" 2>/dev/null; then
+    {
+      echo "skills_dir=$SKILLS_DIR"
+      echo "version=$INSTALL_VERSION"
+      echo "ref=$INSTALL_REF"
+      echo "commit=$INSTALL_COMMIT"
+      echo "installed_at=$_installed_at"
+    } > "$MEMORY_HOME/installs/$EDITOR_ID"
+  fi
   echo "  ✓ Framework memory home: $MEMORY_HOME (kept across reinstalls)"
 else
   echo "  ⚠️  Could not create framework memory home at $MEMORY_HOME — set DEVFLOW_HOME to a writable directory"
