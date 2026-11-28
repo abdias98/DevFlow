@@ -1,0 +1,13 @@
+{
+  "name": "shop-pricing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unit pricing and quote lines for a small shop, used as the starting workspace for an eval task.",
+  "main": "src/pricing.js",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
