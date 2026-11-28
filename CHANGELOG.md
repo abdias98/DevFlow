@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### ✨ Added
+
+- **`/devflow-update` and `devflow-ctl update` — update an install to the latest release.** The skill detects the editor profile from the install it runs in, shows the installed and latest versions with the release notes in between, asks for approval and reinstalls that profile; it never downgrades unless a tag is requested. `devflow-ctl update [--check] [--ref <tag>] [--editor <profile>]` resolves the latest release from GitHub `releases/latest` (drafts and prereleases skipped), falling back to the highest `vX.Y.Z` tag from `git ls-remote`, then runs that release's own `install.sh` with `DEVFLOW_REF=<tag> --editor <profile> --yes` — the same run as README → Method 3, so signed tags are still verified and the profile-collision guard still applies. `--check` exits 1 when an update is pending and lists the other installs on the machine. 11 bats tests, one of them a real install followed by an update to a newer tagged release.
+- **`install.sh` records what it installed, per profile.** `.devflow-environment` gains `version`, `ref` and `commit`, and `$DEVFLOW_HOME/installs/<profile>` keeps each install's skills dir, version, ref and commit. Until now the version lived only in `$DEVFLOW_HOME/config`, once per machine, overwritten by whichever profile was installed last. `uninstall.sh` removes the profile's registry entry.
+
+### 🐛 Fixed
+
+- **A remote install no longer forgets the DevFlow clone used for promotion.** Installing with curl wrote `source_dir=` empty into `$DEVFLOW_HOME/config`, discarding the clone an earlier local install had recorded; it now keeps it while that clone still exists.
+
 ## [4.24.0] — 2026-11-27
 
 > **The quality-gates release (Wave 26).** Compared with Uncle Bob's `ub-mode`, DevFlow left function complexity, duplicated rules and test strength to the model's judgement, and let a new requirement be bolted onto a design that no longer fit it. Complexity, duplication and mutation are now evidence kinds `devflow-ctl` records from the project's own tools, with the threshold kept in the tool; the spec must say whether the change fits the current design and name its domain terms; a plan that needs a restructure starts with preparatory refactors; the Debugger attacks the premise of failed attempts before trying again; and commits say why and how they were proved. ub-mode's numeric thresholds (CRAP < 10, similarity ≥ 0.8) were not adopted — the research behind this wave found no evidence for them — and no metric gate ever BLOCKs. A behaviour test of the new skills also surfaced four `scope` defects already on `main`, fixed here. Refs: F130–F141.

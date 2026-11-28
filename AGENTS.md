@@ -40,6 +40,7 @@ DevFlow/
 │   ├── devflow-templates/       # Standalone: project architecture templates
 │   ├── devflow-tutorial/        # Standalone: interactive onboarding
 │   ├── devflow-reverse/         # Standalone: reverse-engineer a project
+│   ├── devflow-update/          # Utility: update the install to the latest release
 │   └── shared/                  # Shared rules, memory conventions, templates, standards
 ├── .github/prompts/             # Slash command prompt files
 ├── .github/instructions/        # Global editor instructions
@@ -97,6 +98,7 @@ DevFlow/
 | Template Agent | Standalone | `/devflow-templates` |
 | Tutorial Agent | Standalone | `/devflow-tutorial` |
 | Reverse Agent | Standalone | `/devflow-reverse` |
+| Update | Utility (no session) | `/devflow-update` |
 
 ## Cross-References
 
