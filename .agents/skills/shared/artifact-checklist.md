@@ -14,6 +14,8 @@ Validated by: **Orchestrator** (before Step 3 — Architect)
 - [ ] **Architecture Risks** — architectural concerns or scope risks documented
 - [ ] **Alternatives Proposed** — better approaches suggested when applicable. If none, state "No better alternative identified — justification: {reason}"
 - [ ] **Recommendations** — Additional Recommendations section populated with out-of-scope improvements
+- [ ] **Verdict** — exactly one `**Verdict:** CLEAR|WARNINGS|BLOCKED` line; `gate set validation passed` reads it and refuses a BLOCKED verdict or a report without one
+- [ ] **Coverage** — `## Coverage` lists each standard loaded in full (`{standard}.md`; a Quick Card scan is not a load), `devflow-ctl scan all` ran or was skipped and why, and the execution mode. `devflow-ctl artifacts check validation` fails an empty Coverage or one without standards or the scan
 - [ ] **Validation Report saved** — report at `docs/devflow/session/{slug}/validation-report.md`
 - [ ] **Validation Report archived** — copy saved to `docs/devflow/validations/YYYY-MM-DD-{slug}-validation.md` (persists beyond session cleanup)
 
@@ -125,14 +127,15 @@ Validated by: **Brainstormer** (Step 4) and **Feature Agent, Bug-Fixer, Refactor
 Validated by: **each standalone agent**, via `devflow-ctl artifacts check {type} {path}`, before its Completion Protocol block. These mirror the lifecycle checks above but for the 10 standalone-only artifact types the CLI's `artifacts_required()` recognizes.
 
 ### Feature Report (`docs/devflow/features/*.md`) — type `feature`
-- [ ] **Summary**, **Definition of Done**, **Files Changed**, **Tasks Completed**, **Tests**, **Self-Review**
+- [ ] **Summary**, **Definition of Done**, **Files Changed**, **Tasks Completed**, **Tests**, **Self-Review**, **Critical Friend**
 - [ ] **Definition of Done** table (feature, bugfix and refactor alike) has a **Verify** column, filled on every row with `test|command|manual — {observable result}`
+- [ ] **Critical Friend** (feature, bugfix and refactor alike) — the Step 1.5 block copied from the conversation, with a `**Standards loaded:**` line naming each standard read in full; `security.md` and `design-principles.md` always appear, loaded or with the reason they were not ([critical-friend.md](./critical-friend.md) → Output Format)
 
 ### Bug-Fix Report (`docs/devflow/bug-fixes/*.md`) — type `bugfix`
-- [ ] **Bug Report**, **Root Cause**, **Reproduction Test**, **Fix Applied**, **Verification**, **Definition of Done**
+- [ ] **Bug Report**, **Root Cause**, **Reproduction Test**, **Fix Applied**, **Verification**, **Definition of Done**, **Critical Friend**
 
 ### Refactor Report (`docs/devflow/refactors/*.md`) — type `refactor`
-- [ ] **Scope**, **Changes Applied**, **Regression Guard**, **Definition of Done**
+- [ ] **Scope**, **Changes Applied**, **Regression Guard**, **Definition of Done**, **Critical Friend**
 
 ### Performance Report (`docs/devflow/performance/*.md`) — type `perf`
 - [ ] **Summary**, **Static Analysis Findings**, **Benchmark Results**, **Recommendations**

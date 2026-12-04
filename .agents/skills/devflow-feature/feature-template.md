@@ -54,6 +54,12 @@ Verify each criterion captured during understanding (Step 1). Mark **Met** only 
 | SOLID principles | ✅ / ⚠️ {note} |
 | Test coverage | ✅ / ⚠️ {note} |
 
+## Critical Friend
+
+- **Standards loaded:** security.md (always), design-principles.md (always), {standard}.md ({Apply when condition}), …
+- **Findings:** {BLOCK/WARN/INFO list from Step 1.5, or "None"}
+- **BLOCK decisions:** {accepted risk / revised approach with the user's reason, `assumption-risk` in CI/Autonomous, or "None"}
+
 ## Notes
 
 {Any context, trade-offs, or follow-up recommendations}

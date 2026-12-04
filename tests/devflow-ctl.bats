@@ -84,6 +84,7 @@ setup() {
 
 @test "gate: validation opens once passed" {
   "$CTL" init --mode lifecycle --slug g >/dev/null
+  validation_report g "**Verdict:** CLEAR"
   "$CTL" gate set validation passed --slug g
   run "$CTL" gate check validation --slug g
   [ "$status" -eq 0 ]
@@ -113,9 +114,112 @@ setup() {
 
 @test "gate: confirmation approves after validation passes" {
   "$CTL" init --mode lifecycle --slug g >/dev/null
+  validation_report g "**Verdict:** WARNINGS — 2 WARN"
   "$CTL" gate set validation passed --slug g
   run "$CTL" gate set confirmation approved --slug g
   [ "$status" -eq 0 ]
+}
+
+# ── Validation Gate: 'passed' must be backed by the report (F143) ─────────────
+
+validation_report() { # validation_report <slug> <verdict line...> — a complete report
+  local d="$DEVFLOW_SESSION_ROOT/$1"; shift
+  mkdir -p "$d"
+  {
+    echo "# Validation Report"; echo
+    printf '%s\n' "$@"; echo
+    echo "## Assumptions Challenged"; echo "- No fragile assumptions — justification: CRUD on an existing model"
+    echo "## Standards Scan"; echo "- security.md §1 → none"
+    echo "## Contradictions"; echo "- None"
+    echo "## Security Risks"; echo "- None"
+    echo "## Architecture Risks"; echo "- None"
+    echo "## Alternatives Proposed"; echo "- No better alternative identified — justification: smallest change"
+    echo "## Coverage"; echo "- Standards loaded in full: security.md, design-principles.md"; echo "- devflow-ctl scan all: ran, clean"; echo "- Mode: inline"
+  } > "$d/validation-report.md"
+}
+
+@test "gate: validation 'passed' is refused without a report" {
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  run "$CTL" gate set validation passed --slug g
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no validation report"* ]]
+  run "$CTL" gate check validation --slug g
+  [ "$status" -eq 1 ]
+}
+
+@test "gate: validation 'passed' is refused when the verdict is BLOCKED" {
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  validation_report g "**Verdict:** 🔴 BLOCKED (1 BLOCK) · 4 WARN"
+  run "$CTL" gate set validation passed --slug g
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"verdict is BLOCKED"* ]]
+  run "$CTL" gate set validation blocked --slug g
+  [ "$status" -eq 0 ]
+}
+
+@test "gate: validation 'passed' is refused with no verdict line, or two" {
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  validation_report g "Looks fine to me."
+  run "$CTL" gate set validation passed --slug g
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no single verdict line"* ]]
+  validation_report g "**Verdict:** CLEAR" "**Verdict:** BLOCKED"
+  run "$CTL" gate set validation passed --slug g
+  [ "$status" -eq 1 ]
+}
+
+@test "gate: a CLEAR verdict that mentions BLOCK in its own words still passes" {
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  validation_report g "## Verdict" "" "✅ **CLEAR** — no 🔴 BLOCK findings. 5 WARN, 2 INFO."
+  printf '\n| S1 | No test file | testing.md §4 → BLOCK by default; waived | 🟡 WARN |\n' >> "$DEVFLOW_SESSION_ROOT/g/validation-report.md"
+  run "$CTL" gate set validation passed --slug g
+  [ "$status" -eq 0 ]
+}
+
+@test "gate: a refused 'passed' is logged as friction" {
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  validation_report g "**Verdict:** BLOCKED"
+  run "$CTL" gate set validation passed --slug g
+  [ "$status" -eq 1 ]
+  grep -q $'gate-refused\tvalidation:passed:blocked' "$DEVFLOW_HOME/memory/friction.log"
+}
+
+@test "gate: the verdict is read under a hostile locale" {
+  locale -a 2>/dev/null | grep -qi '^es_ES.utf' || skip "es_ES.UTF-8 not installed"
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  validation_report g "**Verdict:** ⚠️ WARNINGS — 3 WARN"
+  LC_ALL=es_ES.UTF-8 run "$CTL" gate set validation passed --slug g
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check validation: a complete report passes" {
+  validation_report v "**Verdict:** CLEAR"
+  run "$CTL" artifacts check validation "$DEVFLOW_SESSION_ROOT/v/validation-report.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check validation: Coverage must name standards and the scan (F145)" {
+  validation_report v "**Verdict:** CLEAR"
+  local f="$DEVFLOW_SESSION_ROOT/v/validation-report.md"
+  sed -i '/^## Coverage/,$d' "$f"; printf '## Coverage\n\n' >> "$f"
+  run "$CTL" artifacts check validation "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Coverage is empty"* ]]
+  sed -i '/^## Coverage/,$d' "$f"; printf '## Coverage\n- Quick Card only\n- scan all: skipped, no terminal\n' >> "$f"
+  run "$CTL" artifacts check validation "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"names no standard"* ]]
+  sed -i '/^## Coverage/,$d' "$f"; printf '## Coverage\n- Standards loaded: security.md\n' >> "$f"
+  run "$CTL" artifacts check validation "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"scan all"* ]]
+}
+
+@test "artifacts check validation: a report without a verdict line fails" {
+  validation_report v "No verdict here."
+  run "$CTL" artifacts check validation "$DEVFLOW_SESSION_ROOT/v/validation-report.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no single verdict line"* ]]
 }
 
 @test "gate: rejects an invalid value" {
@@ -614,7 +718,7 @@ setup_scan() { SCANDIR="$BATS_TEST_TMPDIR/scan"; mkdir -p "$SCANDIR"; }
 
 @test "artifacts check: feature — a complete report passes" {
   local f="$BATS_TEST_TMPDIR/r.md"
-  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n' > "$f"
+  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check feature "$f"
   [ "$status" -eq 0 ]
 }
@@ -629,14 +733,14 @@ setup_scan() { SCANDIR="$BATS_TEST_TMPDIR/scan"; mkdir -p "$SCANDIR"; }
 
 @test "artifacts check: bugfix — a complete report passes" {
   local f="$BATS_TEST_TMPDIR/r.md"
-  printf '## Bug Report\n## Root Cause\n## Reproduction Test\n## Fix Applied\n## Verification\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n' > "$f"
+  printf '## Bug Report\n## Root Cause\n## Reproduction Test\n## Fix Applied\n## Verification\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check bugfix "$f"
   [ "$status" -eq 0 ]
 }
 
 @test "artifacts check: refactor — a complete report passes" {
   local f="$BATS_TEST_TMPDIR/r.md"
-  printf '## Scope\n## Changes Applied\n## Regression Guard\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n' > "$f"
+  printf '## Scope\n## Changes Applied\n## Regression Guard\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check refactor "$f"
   [ "$status" -eq 0 ]
 }
@@ -710,11 +814,11 @@ ctx() { # ctx <dod bullet lines...> — a context.md with a DoD section, then an
 
 @test "artifacts check feature: the DoD table needs a Verify column, filled on every row" {
   local f="$BATS_TEST_TMPDIR/r.md"
-  printf '## Summary\n## Definition of Done\n| # | Criterion | Met? | Evidence |\n|---|---|---|---|\n| 1 | Order created | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n' > "$f"
+  printf '## Summary\n## Definition of Done\n| # | Criterion | Met? | Evidence |\n|---|---|---|---|\n| 1 | Order created | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check feature "$f"
   [ "$status" -eq 1 ]
   [[ "$output" == *"has no 'Verify' column"* ]]
-  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Order created | test — 201 | ✅ | t |\n| 2 | Fast enough |  | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n' > "$f"
+  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Order created | test — 201 | ✅ | t |\n| 2 | Fast enough |  | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check feature "$f"
   [ "$status" -eq 1 ]
   [[ "$output" == *"(Fast enough)"* ]]
@@ -722,10 +826,42 @@ ctx() { # ctx <dod bullet lines...> — a context.md with a DoD section, then an
 
 @test "artifacts check bugfix: an empty DoD table fails" {
   local f="$BATS_TEST_TMPDIR/r.md"
-  printf '## Bug Report\n## Root Cause\n## Reproduction Test\n## Fix Applied\n## Verification\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n' > "$f"
+  printf '## Bug Report\n## Root Cause\n## Reproduction Test\n## Fix Applied\n## Verification\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check bugfix "$f"
   [ "$status" -eq 1 ]
   [[ "$output" == *"has no criteria"* ]]
+}
+
+@test "artifacts check feature: Critical Friend must list the standards loaded (F152)" {
+  local f="$BATS_TEST_TMPDIR/r.md" head='## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Order created | test — 201 | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n'
+  printf "$head"'## Critical Friend\n- **Findings:** none\n' > "$f"
+  run "$CTL" artifacts check feature "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Standards loaded"* ]]
+  printf "$head"'## Critical Friend\n- **Standards loaded:** security.md, solid.md\n' > "$f"
+  run "$CTL" artifacts check feature "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"design-principles.md"* ]]
+  printf "$head"'## Critical Friend\n- **Standards loaded:** security.md, design-principles.md, rest-api.md\n' > "$f"
+  run "$CTL" artifacts check feature "$f"
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check bugfix/refactor: a report without Critical Friend fails" {
+  local f="$BATS_TEST_TMPDIR/r.md"
+  printf '## Scope\n## Changes Applied\n## Regression Guard\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Same output | test — snapshot unchanged | ✅ | t |\n' > "$f"
+  run "$CTL" artifacts check refactor "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Critical Friend"* ]]
+}
+
+@test "escape: validation:<dimension> is a framework layer (F144)" {
+  setup_escape
+  run "$CTL" escape add --class standard-design --layer validation:security --ref "PR#1" --note "secret in the request not flagged"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"'validation:security' is a framework layer"* ]]
+  run "$CTL" escape add --class standard-design --layer validation: --ref "PR#1" --note "x"
+  [ "$status" -eq 2 ]
 }
 
 @test "artifacts check: perf — a complete report passes" {

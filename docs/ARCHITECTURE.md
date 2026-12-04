@@ -227,7 +227,7 @@ Not an engineering agent: it opens no session and writes no project file. It upd
 
 ## Deterministic Enforcement (`devflow-ctl`)
 
-Agents do not self-verify session state. A CLI at `shared/bin/devflow-ctl` performs all gate verifications, scope checks, iteration counting, lock management, artifact completeness checks, environment capability detection, and knowledge base listing as binary operations (exit codes). Session state lives in the YAML frontmatter of `phase-state.md` and changes only through validated CLI transitions — e.g., the Confirmation Gate cannot be approved while the Validation Gate is `blocked`, and `accepted-risks` can only be set from `blocked`.
+Agents do not self-verify session state. A CLI at `shared/bin/devflow-ctl` performs all gate verifications, scope checks, iteration counting, lock management, artifact completeness checks, environment capability detection, and knowledge base listing as binary operations (exit codes). Session state lives in the YAML frontmatter of `phase-state.md` and changes only through validated CLI transitions — e.g., the Confirmation Gate cannot be approved while the Validation Gate is `blocked`, `accepted-risks` can only be set from `blocked`, and the Validation Gate cannot be set `passed` unless the session's validation report exists with a CLEAR or WARNINGS verdict line.
 
 **Commands:**
 
