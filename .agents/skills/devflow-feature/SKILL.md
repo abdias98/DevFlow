@@ -55,38 +55,52 @@ Applied to the TDD-per-task flow in Step 5: **Red phase** = the test file create
 
 ## Procedure
 
+### Step 0 — Open the Session
+
+The Critical Friend (Step 1.5) writes its findings into the session and its gate lives there, so the session opens first:
+
+1. **Check for an active lifecycle cycle:** run `devflow-ctl lock check` (see [rules.md](<{{SKILLS_DIR}}/shared/rules.md>) → Deterministic Enforcement). If a non-stale lock is held by another cycle, STOP and inform the user.
+2. **Initialize the standalone session:** run `devflow-ctl init --mode feature --slug {slug}`. The files the feature touches are not known yet; Step 4 adds them with `scope add`.
+3. **Read the environment capability probe:** run `devflow-ctl capabilities`, and record the result in `context.md` under `## Environment Capabilities` when Step 1 writes it (see [environment-probe.md](<{{SKILLS_DIR}}/shared/environment-probe.md>)). `subagents` decides how Step 1.5 is dispatched and whether Step 6 uses a verifier subagent; with `vision: yes` and a UI, the Reviewer will do a visual diff.
+
 ### Step 1 — Brainstorming (Problem Understanding)
 
-> **CI mode:** if `CI=true`, do NOT ask questions and do NOT stop — infer goal, scope, and DoD from the request and codebase, record every assumption explicitly in `context.md` under `## Assumptions (CI)`, and proceed directly to Step 2.
+> **CI mode:** if `CI=true`, do NOT ask questions and do NOT stop — infer goal, scope, and DoD from the request and codebase, record every assumption explicitly in `context.md` under `## Assumptions (CI)`, and proceed to Step 1.5.
 
 1. Read the user's request carefully.
 2. **MANDATORY**: Use the [Feature Agent questions template](<{{SKILLS_DIR}}/devflow-feature/questions-template.md>) to ask clarifying questions. Infer what you can — only ask what is missing or ambiguous.
-   - **Exception:** If the user's request already includes the specific scope (files, components), the Definition of Done, and any relevant reference implementation, you may skip the questions template and proceed directly to Step 2 after confirming your understanding in the **Understanding Summary**.
+   - **Exception:** If the user's request already includes the specific scope (files, components), the Definition of Done, and any relevant reference implementation, you may skip the questions template and proceed to Step 1.5 after confirming your understanding in the **Understanding Summary**.
 3. Identify: goal, scope, DoD, reusable code, and constraints.
 4. **STOP after sending the questions**. Wait for the user to answer before proceeding.
-5. Once answered, produce the **Understanding Summary** (see template) and save it to `context.md` in session memory. Run `devflow-ctl artifacts check context docs/devflow/session/{slug}/context.md` — every Definition of Done criterion needs `→ verify: test|command|manual — {observable}`; fix the ones it names before planning.
+5. Once answered, produce the **Understanding Summary** (see template) and save it to `context.md` in session memory — any key, token or password the request contains is written as `[secret removed]`, never partially masked (`security.md §3`); that it was pasted is itself something the Critical Friend reports. Run `devflow-ctl artifacts check context docs/devflow/session/{slug}/context.md` — every Definition of Done criterion needs `→ verify: test|command|manual — {observable}`; fix the ones it names before planning.
 
 ### Step 1.5 — Critical Friend Check
 
-Execute the [Critical Friend procedure](<{{SKILLS_DIR}}/shared/critical-friend.md>) on the user's feature request. Focus on:
-- Does this request contradict any standard (security, SOLID, architecture)?
-- Is there a simpler/better approach the user hasn't considered?
-- Are there assumptions in the Understanding Summary that need to be challenged?
-- Does the request actually fit the Complexity Gate, or does it warrant a full `/devflow` cycle?
+The [Critical Friend procedure](<{{SKILLS_DIR}}/shared/critical-friend.md>)'s Checks 1–3 (standards, assumptions, alternatives) are **dispatched**, not run in your own context: you asked the questions and wrote the Understanding Summary, so you are the one least able to see what they took for granted. Dispatch them as [validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>) → *Packed Mode* defines — one or two fresh-context subagents that read only the Understanding Summary in `context.md` and the standards they carry, never source code or this conversation. Do not restate that procedure here.
 
-Present findings with evidence — a standard citation (`{standard}.md §{N} → BLOCK|WARN|INFO`) or a reproducible scenario, per [rules.md → Finding Evidence](<{{SKILLS_DIR}}/shared/rules.md>) — and route per the Critical Friend procedure. **Do NOT proceed to Step 2 if a BLOCK is unresolved.** **In CI / Autonomous mode** (no user to resolve it): do NOT deadlock — log the BLOCK as `assumption-risk` in session memory, surface it in the final report, and continue.
+1. **Prepare, select and pack** (Packed Mode, rules 1–4) — including `scan all` and Load Memory, whose result Step 2 reuses — and dispatch the subagents at once. With `subagents` `no` or `unknown`, run the same briefs yourself, V3 first (rule 7).
+2. **Check 4 — Scope & Complexity** is yours: does the request fit the Complexity Gate, or does it warrant `/devflow`?
+3. **Present** the lines the subagents returned, with evidence — a standard citation (`{standard}.md §{N} → BLOCK|WARN|INFO`) or a reproducible scenario, per [rules.md → Finding Evidence](<{{SKILLS_DIR}}/shared/rules.md>) — and route per the Critical Friend procedure. You do not open their findings files.
+4. **Set the gate:**
+   - No BLOCK → `devflow-ctl gate set critical_friend passed --slug {slug}` (it reads the findings files' count lines and refuses while any reports a BLOCK).
+   - A BLOCK → `devflow-ctl gate set critical_friend blocked --slug {slug}` and ask:
+     - ✅ Accept risk & continue → `gate set critical_friend accepted-risks`, and record each accepted BLOCK in `context.md` under `## Accepted Risks` (timestamp, finding, the user's reason). Accepting a risk never authorizes what a standard forbids during implementation (Packed Mode, rule 7).
+     - ✏️ Revise approach → update the Understanding Summary with the user's correction (ask again only if the correction opens a new question), re-run `artifacts check context`, then `gate set critical_friend pending` and re-run the subagents Packed Mode rule 8 names.
+     - ❌ Cancel → `devflow-ctl lock release` and delete `docs/devflow/session/{slug}/`.
+   - **CI / Autonomous mode** (no user to resolve it): do NOT deadlock — set `blocked`, then `accepted-risks`, record each BLOCK as `assumption-risk` in the report's `## Critical Friend` section, and continue.
 
-### Step 2 — Load Stack Profile & Initialize Session
+`gate set plan_approval approved` (Step 4) is refused until this gate is `passed` or `accepted-risks`.
 
-1. **Check for an active lifecycle cycle:** run `devflow-ctl lock check` (see [rules.md](<{{SKILLS_DIR}}/shared/rules.md>) → Deterministic Enforcement). If a non-stale lock is held by another cycle, STOP and inform the user.
-2. **Initialize the standalone session:** run `devflow-ctl init --mode feature --slug {slug} --scope {glob}` with one `--scope` per file/pattern the feature will touch.
-3. **Read the environment capability probe:** run `devflow-ctl capabilities` and record results in `context.md` under `## Environment Capabilities` (see [environment-probe.md](<{{SKILLS_DIR}}/shared/environment-probe.md>)). If `subagents: yes`, the Feature Agent may dispatch a verifier subagent (Step 6) instead of inline self-review. If `vision: yes` and the feature has a UI, the Reviewer will do a visual diff.
-4. **Read the knowledge base** (`docs/devflow/knowledge-base/learnings.md`) — read the **By Topic** section relevant to this feature (e.g., testing, security, stack-specific). Check for implementation patterns, anti-patterns, and known pitfalls. Apply documented patterns and avoid known mistakes. See [rules.md](<{{SKILLS_DIR}}/shared/rules.md>) → Knowledge Base. Also read the **standards profile** (`docs/devflow/knowledge-base/standards-profile.md`) if it exists — apply each standard through the idioms, primitives and canonical examples it lists, and do not copy anything listed under *Known Deviations* into new code. Then **Load Memory** ([framework-memory.md](<{{SKILLS_DIR}}/shared/framework-memory.md>) → Load Memory): `devflow-ctl memory query --agent devflow-feature --stack {stack}` — apply `confirmed` entries as rules, treat `candidate` entries as hints to check.
-5. Read `## Stack Profile` from `context.md` in session memory.
-6. If not found → perform [Quick Stack Detection](<{{SKILLS_DIR}}/shared/stack-detection.md>) and write it to `context.md`.
-7. Obtain: full Stack Profile (language, framework, test command, source root, etc.).
-8. **Initialize metrics:** create `docs/devflow/metrics/YYYY-MM-DD-{slug}-metrics.md` using the [metrics template](<{{SKILLS_DIR}}/shared/metrics-template.md>) — *Standalone Agent Metrics Format* — with the started timestamp, `Agent: Feature Agent`, slug, and stack. Leave quality values empty (filled in Step 10).
-9. **Classify rigor** — [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → Step 0 — Session Opening, item 7: `devflow-ctl config set rigor {level}`. The level decides the verifier and supervisor thresholds (§8).
+### Step 2 — Load Stack Profile & Knowledge
+
+The session was opened in Step 0.
+
+1. **Read the knowledge base** (`docs/devflow/knowledge-base/learnings.md`) — read the **By Topic** section relevant to this feature (e.g., testing, security, stack-specific). Check for implementation patterns, anti-patterns, and known pitfalls. Apply documented patterns and avoid known mistakes. See [rules.md](<{{SKILLS_DIR}}/shared/rules.md>) → Knowledge Base. Also read the **standards profile** (`docs/devflow/knowledge-base/standards-profile.md`) if it exists — apply each standard through the idioms, primitives and canonical examples it lists, and do not copy anything listed under *Known Deviations* into new code. Then apply the framework memory Step 1.5 loaded ([framework-memory.md](<{{SKILLS_DIR}}/shared/framework-memory.md>) → Load Memory; run `devflow-ctl memory query --agent devflow-feature --stack {stack}` if it did not) — apply `confirmed` entries as rules, treat `candidate` entries as hints to check.
+2. Read `## Stack Profile` from `context.md` in session memory.
+3. If not found → perform [Quick Stack Detection](<{{SKILLS_DIR}}/shared/stack-detection.md>) and write it to `context.md`.
+4. Obtain: full Stack Profile (language, framework, test command, source root, etc.).
+5. **Initialize metrics:** create `docs/devflow/metrics/YYYY-MM-DD-{slug}-metrics.md` using the [metrics template](<{{SKILLS_DIR}}/shared/metrics-template.md>) — *Standalone Agent Metrics Format* — with the started timestamp, `Agent: Feature Agent`, slug, and stack. Leave quality values empty (filled in Step 10).
+6. **Classify rigor** — [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → Step 0 — Session Opening, item 7: `devflow-ctl config set rigor {level}`. The level decides the verifier and supervisor thresholds (§8).
 
 ### Step 3 — Analyze the Target Area
 
@@ -105,7 +119,7 @@ Explore ONLY the files relevant to this feature:
    - **Path**: `docs/devflow/features/YYYY-MM-DD-{slug}-feature-plan.md`
    - This action MUST happen **before** you present anything to the user.
    - The plan is a PERSISTENT audit artifact — it records exactly what the user approved. Step 8 writes the final feature report to the separate canonical path (`YYYY-MM-DD-{slug}-feature.md`); it must NEVER overwrite this plan file.
-3. **Confirm the file was saved successfully.** If `create_file` fails, STOP and report the error — do NOT proceed.
+3. **Confirm the file was saved successfully.** If `create_file` fails, STOP and report the error — do NOT proceed. Then declare the plan's files: `devflow-ctl scope add {glob} --slug {slug}` for every file or pattern the plan creates or modifies — Step 5's `scope check` reads this list.
 4. Only **after** the file is confirmed saved, present a brief summary of the plan and explicitly state the file path.
 5. Then ask:
 

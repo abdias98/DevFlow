@@ -204,7 +204,7 @@ DevFlow/
 
 ## Standalone Agents (Outside Lifecycle)
 
-All standalone agents follow the **Critical Friend Principle**: challenge the user's assumptions, suggest better approaches, be honest.
+All standalone agents follow the **Critical Friend Principle**: challenge the user's assumptions, suggest better approaches, be honest. The Feature Agent dispatches its Critical Friend to one or two fresh-context subagents that reuse the Validation Gate's dimensions in *packed* mode (`.agents/skills/devflow/validation-gate.md` → Packed Mode), and its `critical_friend` gate must be open before the plan can be approved.
 
 | Agent | Command | Use Case |
 |-------|---------|----------|

@@ -103,6 +103,8 @@ The Feature Agent, Bug-Fixer and Refactorer copy the check into their report und
 - **BLOCK decisions:** {accepted risk / revised approach, with the user's reason — or `assumption-risk` in CI/Autonomous — or "None"}
 ```
 
+The Feature Agent dispatches Checks 1–3 to fresh-context subagents ([validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>) → Packed Mode) and adds a first line, `- **Mode:** parallel — {N} subagent(s)` or `sequential — no fresh context`; `artifacts check feature` requires it.
+
 "Loaded" means the full standard was read; a Quick Card match is not a load. If a standard that applies was not read, list it with the reason (`security.md — not loaded: {reason}`) rather than leave it out. `devflow-ctl artifacts check feature|bugfix|refactor` fails the report when the section, the `**Standards loaded:**` line, `security.md` or `design-principles.md` is missing.
 
 ---
