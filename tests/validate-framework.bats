@@ -969,8 +969,12 @@ MD
 | Verdict | Orchestrator |
 
 ## Dispatch
+
+| Subagent | Writes | Reads | Does NOT read |
+|----------|--------|-------|---------------|
+| **Synthesizer** | the report | the findings files | Source code; the conversation with the user; standards |
 MD
-  mk_skill devflow '### Step 2 — Phase 2: Validation Gate' 'Dispatch per `devflow/validation-gate.md`.' '### Step 3 — Phase 3'
+  mk_skill devflow '### Step 2 — Phase 2: Validation Gate' 'Dispatch per `devflow/validation-gate.md`; the Synthesizer writes the report.' '### Step 3 — Phase 3'
 }
 
 @test "§24: a consistent Validation Gate dispatch passes" {
@@ -1020,4 +1024,19 @@ MD
   mk_skill devflow '### Step 2 — Phase 2: Validation Gate' 'Validate it yourself.' '### Step 3 — Phase 3' 'See devflow/validation-gate.md.'
   run_section_24
   [[ "$output" == *"Step 2 does not reference devflow/validation-gate.md"* ]]
+}
+
+@test "§24: no Synthesizer, one that may read the conversation, or a Step 2 that keeps the synthesis is an ERROR" {
+  mk_vg_contract
+  sed -i '/^| \*\*Synthesizer\*\* |/d' "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"no '| **Synthesizer** |' row"* ]]
+  mk_vg_contract
+  sed -i 's/| Source code; the conversation with the user; standards |$/| Source code; standards |/' "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"the Synthesizer does not keep the conversation out"* ]]
+  mk_vg_contract
+  mk_skill devflow '### Step 2 — Phase 2: Validation Gate' 'Dispatch per `devflow/validation-gate.md`.' '### Step 3 — Phase 3'
+  run_section_24
+  [[ "$output" == *"Step 2 does not hand the synthesis to the Synthesizer"* ]]
 }

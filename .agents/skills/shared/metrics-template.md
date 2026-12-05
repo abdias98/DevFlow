@@ -45,9 +45,9 @@ Metrics are recorded per cycle and saved to `docs/devflow/metrics/YYYY-MM-DD-{sl
 
 ## Validation Gate Dispatch
 
-| Pass | Dimensions run | Carried | Mode |
-|:----:|----------------|---------|------|
-| {N} | {V1, V2, V3, V4a…} | {dimensions carried from the previous pass, or "—"} | {parallel / sequential} |
+| Pass | Dimensions run | Carried | Subagents | Mode |
+|:----:|----------------|---------|:---------:|------|
+| {N} | {V1, V2, V3, V4a…} | {dimensions carried from the previous pass, or "—"} | {dimension subagents + Synthesizer} | {parallel / sequential} |
 
 ## Quality
 
