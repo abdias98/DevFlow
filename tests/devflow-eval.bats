@@ -613,3 +613,43 @@ mk_transcript() {
   [ "$status" -eq 2 ]
   [[ "$output" == *"five values"* ]]
 }
+
+# A standalone feature session: init, the context check, a Critical Friend
+# subagent, the critical_friend gate, plan approval — and a repeated context
+# check after the gate that must not move the segment back.
+mk_feature_transcript() {
+  local t="$BATS_TEST_TMPDIR/f.jsonl" u='{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":100,"output_tokens":10}'
+  local n=0 cmd
+  {
+    echo '{"type":"assistant","timestamp":"2026-12-05T10:00:00.000Z","message":{"id":"m0","usage":'"$u"',"content":[{"type":"text","text":"hi"}]}}'
+    for cmd in 'CTL=x/devflow-ctl; $CTL init --mode feature --slug s' \
+               '$CTL artifacts check context docs/devflow/session/s/context.md' \
+               '$CTL gate set critical_friend passed --slug s' \
+               '$CTL config set rigor standard --slug s' \
+               '$CTL artifacts check context docs/devflow/session/s/context.md' \
+               '$CTL gate set plan_approval approved --slug s'; do
+      n=$((n + 1))
+      echo '{"type":"assistant","timestamp":"2026-12-05T10:0'"$n"':00.000Z","message":{"id":"m'"$n"'","usage":'"$u"',"content":[{"type":"tool_use","name":"Bash","input":{"command":"'"$cmd"'"}}]}}'
+    done
+  } > "$t"
+  mkdir -p "$BATS_TEST_TMPDIR/f/subagents"
+  echo '{"type":"assistant","timestamp":"2026-12-05T10:02:30.000Z","message":{"id":"cf1","usage":{"input_tokens":1,"cache_creation_input_tokens":500,"cache_read_input_tokens":0,"output_tokens":40},"content":[{"type":"tool_use","name":"Read","input":{}}]}}' \
+    > "$BATS_TEST_TMPDIR/f/subagents/agent-cf.jsonl"
+  echo "$t"
+}
+
+@test "tokens --split standalone: segments a feature session at its devflow-ctl calls (F163)" {
+  requires_python
+  local t; t="$(mk_feature_transcript)"
+  run "$EVAL" tokens "$t" --split standalone --json
+  [ "$status" -eq 0 ]
+  local j="$output"
+  [ "$(python3 -c 'import json,sys; print(" ".join(p["phase"] for p in json.load(sys.stdin)["phases"]))' <<<"$j")" = "0-open 1-understand 1.5-critical-friend 2-plan 5-implement" ]
+  # the subagent started during the Critical Friend segment, which also holds
+  # the gate call (it may be refused); the repeated context check after
+  # `config set rigor` stays in 2-plan
+  [ "$(python3 -c 'import json,sys; p={x["phase"]:x for x in json.load(sys.stdin)["phases"]}; print(p["1.5-critical-friend"]["subagents"], p["1.5-critical-friend"]["main"]["calls"], p["2-plan"]["main"]["calls"])' <<<"$j")" = "1 2 2" ]
+  run "$EVAL" tokens "$t" --split nope
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--split takes one of: standalone"* ]]
+}
