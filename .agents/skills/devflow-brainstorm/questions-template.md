@@ -75,7 +75,7 @@ Use this matrix to analyze the user's request. **Do NOT ask all of these questio
 ```markdown
 # DevFlow Context
 
-**Request:** {original request}
+**Request:** {original request — with every secret, token, password or key replaced by `[secret removed]`, not partially masked: this file is read by every later phase and may be committed (`security.md §3`)}
 **Slug:** {feature-slug}
 **Feature Type:** {type}
 **Stack Mode:** {yes | no}

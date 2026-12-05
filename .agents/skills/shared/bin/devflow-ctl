@@ -1116,7 +1116,8 @@ _artifacts_section_text() { # <file> <heading regex> — body of the first match
 }
 
 # A validation report must say what it examined (F145): which standards were
-# loaded in full and what the deterministic scan did. Without it a report that
+# loaded in full, what the deterministic scan did, and each of the gate's
+# dimensions that always run (F146). Without it a report that
 # read only the Quick Card looks the same as one that applied every standard.
 # It also needs the single verdict line the gate reads (F143), so a report that
 # passes here can always be read by `gate set validation passed`.
@@ -1124,7 +1125,7 @@ _artifacts_check_validation() { # <report>
   local report="$1" coverage
   coverage="$(_artifacts_section_text "$report" "Coverage")"
   if [[ -z "$(tr -d '[:space:]' <<< "$coverage")" ]]; then
-    fail "validation report '$report' — ## Coverage is empty: list the standards loaded in full, the scan run or skipped (and why) and the execution mode (shared/artifact-checklist.md → Validation Gate)"
+    fail "validation report '$report' — ## Coverage is empty: list each dimension run, skipped or carried, the standards each loaded in full, the scan run or skipped (and why) and the mode (devflow/validation-gate.md → Synthesis)"
     return 1
   fi
   if ! grep -qE '[a-z-]+\.md' <<< "$coverage"; then
@@ -1133,6 +1134,21 @@ _artifacts_check_validation() { # <report>
   fi
   if ! grep -qi 'scan' <<< "$coverage"; then
     fail "validation report '$report' — ## Coverage does not account for 'devflow-ctl scan all' (ran, or skipped with its reason)"
+    return 1
+  fi
+  # The three dimensions that always run (devflow/validation-gate.md, F146) are
+  # each accounted for: ran, or carried from an earlier pass.
+  local dim
+  for dim in Security Architecture Requirements; do
+    if ! grep -qi "$dim" <<< "$coverage"; then
+      fail "validation report '$report' — ## Coverage does not account for the $dim dimension (ran, or carried from an earlier pass — devflow/validation-gate.md)"
+      return 1
+    fi
+  done
+  # Without subagents the dimensions share the Orchestrator's context; the
+  # report must not let a reader assume the fresh context it did not have.
+  if grep -qi 'sequential' <<< "$coverage" && ! grep -qi 'no fresh context' <<< "$coverage"; then
+    fail "validation report '$report' — ## Coverage says the gate ran sequentially but not that it had no fresh context: write 'Mode: sequential — no fresh context' (devflow/validation-gate.md → Sequential fallback)"
     return 1
   fi
   if [[ -z "$(_validation_verdict "$report")" ]]; then

@@ -854,7 +854,7 @@ run_section_12() {
 
 run_section_23() {
   cd "$FIXTURE" || return 1
-  run bash -c "bash '$VALIDATE' 2>&1 | sed -nE '/23\\. Review intake/,/════/p'"
+  run bash -c "bash '$VALIDATE' 2>&1 | sed -nE '/23\\. Review intake/,/24\\. Validation Gate|════/p'"
 }
 
 # A devflow-ctl with the knowledge store and pr watch, closing write-backs
@@ -921,4 +921,103 @@ JSON
   [[ "$output" == *"claude-code.json — permissions.ask has no 'devflow-ctl pr watch start' rule"* ]]
   [[ "$output" == *"claude-code.json — permissions.ask has no 'devflow-ctl pr watch stop' rule"* ]]
   [[ "$output" != *"vscode.json"* ]]
+}
+
+# ── §24: Validation Gate dispatch contract (F146–F148, F153) ─────────────────
+
+run_section_24() {
+  cd "$FIXTURE" || return 1
+  run bash -c "bash '$VALIDATE' 2>&1 | sed -nE '/24\\. Validation Gate/,/════/p'"
+}
+
+# A checklist with three items, a dispatch file whose two dimensions own them,
+# and an Orchestrator whose Step 2 references the dispatch file.
+mk_vg_contract() {
+  mkdir -p "$FIXTURE/.agents/skills/devflow"
+  cat > "$SHARED/artifact-checklist.md" <<'MD'
+# Artifact Validation Checklist
+
+## Validation Gate (`docs/devflow/session/{slug}/validation-report.md`)
+
+- [ ] **Security Scan** — x
+- [ ] **Architecture Risks** — x
+- [ ] **Verdict** — x
+
+### Validation Gate — Explicit BLOCK Triggers
+
+## Spec Document
+- [ ] **Context** section present
+MD
+  cat > "$FIXTURE/.agents/skills/devflow/validation-gate.md" <<'MD'
+# Validation Gate
+
+| Dimension | Judges | Standards loaded | Reads | Does NOT read |
+|-----------|--------|------------------|-------|---------------|
+| **V1 — Security & Safety** | risks | [S](<{{SKILLS_DIR}}/shared/standards/security.md>) | The request artifact | Source code; the conversation with the user |
+| **V2 — Architecture & Design** | design | [D](<{{SKILLS_DIR}}/shared/standards/design-principles.md>) | The request artifact | Source code; the conversation with the user |
+
+| Group | Trigger | Standards loaded |
+|-------|---------|------------------|
+| **V4a — Interfaces** | endpoints | [R](<{{SKILLS_DIR}}/shared/standards/rest-api.md>) |
+
+## Section Ownership
+
+| Checklist item | Owner |
+|----------------|-------|
+| Security Scan | V1 — Security & Safety |
+| Architecture Risks | V2 — Architecture & Design |
+| Verdict | Orchestrator |
+
+## Dispatch
+MD
+  mk_skill devflow '### Step 2 — Phase 2: Validation Gate' 'Dispatch per `devflow/validation-gate.md`.' '### Step 3 — Phase 3'
+}
+
+@test "§24: a consistent Validation Gate dispatch passes" {
+  mk_vg_contract
+  run_section_24
+  [[ "$output" == *"[OK]"* ]]
+  [[ "$output" != *"ERROR"* ]]
+}
+
+@test "§24: a dimension loading more than 5 standards is an ERROR" {
+  mk_vg_contract
+  local links="" s
+  for s in a b c d e f; do links+="[x](<{{SKILLS_DIR}}/shared/standards/$s.md>) "; done
+  sed -i "s#\[D\](<{{SKILLS_DIR}}/shared/standards/design-principles.md>)#$links#" "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"'V2 — Architecture & Design' loads 6 standards"* ]]
+}
+
+@test "§24: a checklist item with no owner, or an owner that is not a dimension, is an ERROR" {
+  mk_vg_contract
+  sed -i '/^| Verdict | Orchestrator |$/d' "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"checklist item 'Verdict' has 0 owners"* ]]
+  mk_vg_contract
+  sed -i 's/^| Security Scan | V1 — Security & Safety |$/| Security Scan | V9 — Ghost |/' "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"owned by 'V9 — Ghost', which is not a dimension"* ]]
+}
+
+@test "§24: a dimension that may read the conversation or source code is an ERROR" {
+  mk_vg_contract
+  sed -i 's/| Source code; the conversation with the user |$/| Source code |/' "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"does not keep the conversation out"* ]]
+  mk_vg_contract
+  sed -i '0,/| Source code; the conversation with the user |$/s//| The conversation with the user |/' "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"'V1 — Security & Safety' does not keep source code out"* ]]
+}
+
+@test "§24: a dimension naming context.md, or a Step 2 without the reference, is an ERROR" {
+  mk_vg_contract
+  sed -i '0,/| The request artifact |/s//| `context.md` |/' "$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  run_section_24
+  [[ "$output" == *"names context.md"* ]]
+  mk_vg_contract
+  mk_skill devflow '### Step 2 — Phase 2: Validation Gate' 'Validate it yourself.' '### Step 3 — Phase 3' 'See devflow/validation-gate.md.'
+  run_section_24
+  [[ "$output" == *"Step 2 does not reference devflow/validation-gate.md"* ]]
 }

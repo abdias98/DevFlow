@@ -28,13 +28,7 @@ Phase 1: Brainstormer → ⏸️ Phase 2: Validation Gate → Phase 3: Architect
 
 ## Validation Gate (Phase 2)
 
-After Phase 1 (Brainstormer), the Orchestrator MUST invoke the Validator:
-
-1. **Challenge assumptions** — question every unstated assumption in the Problem Statement.
-2. **Scan standards** — check against SOLID, Security, Clean Architecture, Performance, etc.
-3. **Flag risks** — security vulnerabilities, architectural issues, scope creep, contradictions.
-4. **Propose alternatives** — if a better approach exists, present it with reasoning.
-5. **Save validation report** — `docs/devflow/session/{slug}/validation-report.md`.
+After Phase 1 (Brainstormer), the Orchestrator runs the gate as independent dimensions — Security & Safety, Architecture & Design, Requirements Consistency and the Domain groups the request triggers — none of which sees the Brainstormer conversation. See [validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>) for the dimensions and the dispatch, and the Orchestrator's `SKILL.md` → Step 2 for the procedure. Output: `docs/devflow/session/{slug}/validation-report.md`, with one verdict line and a Coverage section, checked by `devflow-ctl artifacts check validation` before the gate is set.
 
 | header | question | type |
 |--------|----------|------|

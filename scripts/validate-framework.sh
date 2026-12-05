@@ -1373,6 +1373,88 @@ fi
 
 [[ $ERRORS -eq $INTAKE_ERRORS_BEFORE ]] && green "PRs are read with their inline threads, every recorded escape names its cycle, closing write-backs sync the knowledge store, and pr watch start/stop ask before scheduling"
 
+# ── 24. Validation Gate dispatch contract ────────────────────────────────────
+header "24. Validation Gate dispatch contract"
+# F146–F148, F153. The Validation Gate runs as dimensions defined once in
+# devflow/validation-gate.md. Its invariants mirror the Reviewer's (§17):
+#   24.1 no dimension or group row links more than VG_MAX_STANDARDS standards;
+#   24.2 every item of the Validation Gate checklist (artifact-checklist.md)
+#        has exactly one owner in Section Ownership, and the owner is the
+#        Orchestrator or a dimension that exists;
+#   24.3 every dimension row keeps the conversation and the source code out
+#        of what it reads (fresh context; no code exploration — cost control);
+#   24.4 the Orchestrator's Step 2 references validation-gate.md and does not
+#        redefine the dimensions;
+#   24.5 dimension rows name the request artifact only in the abstract, never
+#        context.md — so another caller can reuse them.
+
+VG_FILE="$SKILLS_DIR/devflow/validation-gate.md"
+VG_CHECKLIST="$SKILLS_DIR/shared/artifact-checklist.md"
+VG_ORCH="$SKILLS_DIR/devflow/SKILL.md"
+VG_MAX_STANDARDS=5
+VG_ERRORS_BEFORE=$ERRORS
+
+if [[ -f "$VG_FILE" && -f "$VG_CHECKLIST" ]]; then
+  vg_rows="$(grep -E '^\| \*\*V[0-9]+[a-z]? — ' "$VG_FILE" || true)"
+  [[ -n "$vg_rows" ]] || fail "devflow/validation-gate.md — no dimension rows ('| **V1 — …** |') found"
+
+  while IFS= read -r row; do
+    [[ -n "$row" ]] || continue
+    name="$(sed -E 's/^\| \*\*([^*]+)\*\*.*/\1/' <<< "$row")"
+    # 24.1
+    n="$( { grep -oE 'shared/standards/[a-z-]+\.md' <<< "$row" || true; } | sort -u | wc -l)"
+    if [[ "$n" -gt "$VG_MAX_STANDARDS" ]]; then
+      fail "devflow/validation-gate.md — dimension '$name' loads $n standards (max $VG_MAX_STANDARDS); split it (F147)"
+    fi
+    # 24.3 and 24.5 apply to dimensions (5 columns), not to V4 group rows (3 columns).
+    cols="$(awk -F'|' '{print NF-2}' <<< "$row")"
+    if [[ "$cols" -ge 5 ]]; then
+      dnr="$(awk -F'|' '{print $6}' <<< "$row")"
+      grep -qi 'conversation' <<< "$dnr" \
+        || fail "devflow/validation-gate.md — dimension '$name' does not keep the conversation out of its context (Does NOT read column; F146)"
+      grep -qi 'source code' <<< "$dnr" \
+        || fail "devflow/validation-gate.md — dimension '$name' does not keep source code out of its context (Does NOT read column; F149)"
+    fi
+    if grep -q 'context\.md' <<< "$row"; then
+      fail "devflow/validation-gate.md — dimension '$name' names context.md; name 'the request artifact' and bind it in The Request Artifact table (F153)"
+    fi
+  done <<< "$vg_rows"
+
+  # 24.2 — items are the '- [ ] **Item**' lines of the checklist's Validation
+  # Gate section, up to its first subsection or the next section.
+  vg_items="$(awk '/^## Validation Gate/{f=1;next} f&&/^##/{exit} f' "$VG_CHECKLIST" \
+              | sed -nE 's/^- \[ \] \*\*([^*]+)\*\*.*/\1/p')"
+  vg_owners="$(awk '/^## Section Ownership/{f=1;next} f&&/^## /{exit} f&&/^\| [^|-]/' "$VG_FILE" \
+               | grep -v '^| Checklist item |' || true)"
+  while IFS= read -r item; do
+    [[ -n "$item" ]] || continue
+    count="$(awk -F'|' -v s="$item" '{gsub(/^ +| +$/,"",$2)} $2==s' <<< "$vg_owners" | wc -l)"
+    if [[ "$count" -ne 1 ]]; then
+      fail "devflow/validation-gate.md — checklist item '$item' has $count owners in Section Ownership (expected exactly 1)"
+    fi
+  done <<< "$vg_items"
+  while IFS='|' read -r _ item owner _; do
+    owner="$(sed -E 's/^ +| +$//g' <<< "$owner")"
+    [[ -n "$owner" && "$owner" != "Orchestrator" ]] || continue
+    grep -qF "| **${owner}**" "$VG_FILE" \
+      || fail "devflow/validation-gate.md — item '$(sed -E 's/^ +| +$//g' <<< "$item")' is owned by '$owner', which is not a dimension in its table"
+  done <<< "$vg_owners"
+
+  # 24.4
+  if [[ -f "$VG_ORCH" ]]; then
+    step2="$(awk '/^### Step 2 /{f=1;print;next} f&&/^### /{exit} f' "$VG_ORCH")"
+    grep -q 'devflow/validation-gate\.md' <<< "$step2" \
+      || fail "devflow/SKILL.md — Step 2 does not reference devflow/validation-gate.md"
+    if grep -qE '^\| \*\*V[0-9]+[a-z]? — ' "$VG_ORCH"; then
+      fail "devflow/SKILL.md — redefines Validation Gate dimensions; keep them only in devflow/validation-gate.md"
+    fi
+  fi
+
+  [[ $ERRORS -eq $VG_ERRORS_BEFORE ]] && green "Every Validation Gate dimension loads ≤ $VG_MAX_STANDARDS standards, reads neither the conversation nor source code, names the request artifact abstractly, and every checklist item has exactly one owner"
+else
+  warn "devflow/validation-gate.md or shared/artifact-checklist.md not found — skipping Validation Gate dispatch check (run from the repo root)"
+fi
+
 # ── Summary ──────────────────────────────────────────────────────────────────
 echo ""
 echo "════════════════════════════════════════"
