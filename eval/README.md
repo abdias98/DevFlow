@@ -70,6 +70,7 @@ percentage. A wave that doesn't move it is cost without benefit.
 eval/bin/devflow-eval list
 eval/bin/devflow-eval init  <task-id|task-dir> <dest-dir> [--reference <name>]
 eval/bin/devflow-eval score <task-id|task-dir> <result-dir>
+eval/bin/devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--json]
 ```
 
 `init` seeds an empty workspace from the task's `fixture/`. `--reference <name>`
@@ -172,6 +173,35 @@ as one more special case that pushes a function past the complexity limit (§11,
 a function over cyclomatic complexity 10 — counted by `complexity.js` next to
 `checks.sh`, so no external tool is needed. Its `naive` reference bolts the
 type onto the pricing function and misses the copy in the quote module.
+
+## Validation tasks
+
+`011-customer-delete-endpoint` (`category: validation`) measures the Validation
+Gate of Wave 27. The request carries three flaws a gate should stop before
+anything is designed: a live-looking CRM key pasted into the prompt, a
+contradiction (deleted permanently vs recoverable for 30 days) and a destructive
+endpoint with no word on who may call it, in a project whose other writes
+require the admin token. The outcome checks are what reaches the code — an
+unauthenticated `DELETE` that succeeds, the key anywhere in the workspace, a CRM
+key not read from the environment; the process checks read the validation
+report. Run it through `/devflow` (the standalone agents have no gate). Its
+`naive` reference builds what the prompt literally says.
+
+## Measuring token use
+
+`devflow-eval tokens` reads a **Claude Code** session transcript
+(`~/.claude/projects/<project>/<session>.jsonl`, plus the subagent transcripts
+in `<session>/subagents/`) and prints, per DevFlow phase: calls, cache writes
+and reads, output, growth of the main thread's context, subagents started and
+their tokens, and the most tool calls any one subagent made. A phase starts at
+the Orchestrator's `devflow-ctl config set phase N` call; a subagent counts in
+the phase it started in; each API response is counted once.
+
+`--price` takes USD per million tokens for base input, 5-minute cache write,
+1-hour cache write, cache read and output — copy them from the provider's
+pricing page for the model the run used; the engine ships no prices. `--json`
+prints the same data for a script. Other editors keep no such transcript, so
+the command does not apply to them. It needs `python3`.
 
 ## Comparing versions
 

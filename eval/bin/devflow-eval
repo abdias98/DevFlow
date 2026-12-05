@@ -17,10 +17,15 @@
 #   devflow-eval list
 #   devflow-eval init  <task-dir> <dest-dir> [--reference <name>]
 #   devflow-eval score <task-dir> <result-dir>
+#   devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--json]
 #
 # `init` seeds a result workspace from the task's fixture/ (the starting
 # project a run modifies). --reference overlays reference/<name>/ on top — a
 # known implementation used to calibrate that the checks discriminate.
+#
+# `tokens` reports token use (and cost, with --price) per DevFlow phase from a
+# Claude Code session transcript, subagents included — the measurement behind
+# the cost criteria of a pilot. Needs python3; see devflow-tokens.py.
 #
 # Exit: 0 = score >= task threshold; 1 = below threshold; 2 = usage error.
 
@@ -358,10 +363,14 @@ main() {
     list)  cmd_list "$@" ;;
     init)  cmd_init "$@" ;;
     score) cmd_score "$@" ;;
+    tokens)
+      command -v python3 >/dev/null 2>&1 || die "tokens needs python3"
+      python3 "$SELF_DIR/devflow-tokens.py" "$@"
+      ;;
     ""|-h|--help|help)
       grep '^#' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '/^!/d'
       ;;
-    *) die "unknown command '$cmd' (list|init|score)" ;;
+    *) die "unknown command '$cmd' (list|init|score|tokens)" ;;
   esac
 }
 

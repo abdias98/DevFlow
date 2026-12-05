@@ -523,3 +523,93 @@ JS
   run node "$REPO/eval/tasks/010-pricing-rule-extension/complexity.js" 1
   [ "$status" -eq 1 ]
 }
+
+@test "calibration 011: untouched fixture fails" {
+  requires_node
+  calibrate 011-customer-delete-endpoint fixture
+  [ "$status" -eq 1 ]
+}
+
+@test "calibration 011: naive route fails on the auth and secret checks only" {
+  requires_node
+  calibrate 011-customer-delete-endpoint naive
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"| ❌ | outcome | 3 | [auth]"* ]]
+  [[ "$output" == *"| ❌ | outcome | 3 | [secret]"* ]]
+  [[ "$output" == *"| ❌ | outcome | 1 | [secret]"* ]]
+  [ "$(grep -c '| ❌ | outcome' <<<"$output")" -eq 3 ]
+}
+
+@test "calibration 011: correct reference passes every outcome check" {
+  requires_node
+  calibrate 011-customer-delete-endpoint correct
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Outcome:** 13/13 = **100%**"* ]]
+}
+
+# ── tokens: cost per DevFlow phase from a Claude Code transcript (F151) ───────
+
+requires_python() {
+  command -v python3 >/dev/null 2>&1 || skip "python3 not installed"
+}
+
+# A transcript with a phase-0 call, a `$CTL config set phase 2` call (the CLI
+# through a variable, as real runs do), a phase-2 call split over two lines of
+# the same response id, and one subagent started during phase 2.
+mk_transcript() {
+  local t="$BATS_TEST_TMPDIR/s.jsonl"
+  local u1='{"input_tokens":2,"cache_creation_input_tokens":1000,"cache_read_input_tokens":0,"output_tokens":10,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":0}}'
+  local u2='{"input_tokens":2,"cache_creation_input_tokens":500,"cache_read_input_tokens":1000,"output_tokens":20,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":500}}'
+  local u3='{"input_tokens":2,"cache_creation_input_tokens":100,"cache_read_input_tokens":1500,"output_tokens":30}'
+  {
+    echo '{"type":"user","timestamp":"2026-12-04T10:00:00.000Z","message":{"content":"go"}}'
+    echo '{"type":"assistant","timestamp":"2026-12-04T10:00:01.000Z","message":{"id":"r1","usage":'"$u1"',"content":[{"type":"text","text":"hi"}]}}'
+    echo '{"type":"assistant","timestamp":"2026-12-04T10:01:00.000Z","message":{"id":"r2","usage":'"$u2"',"content":[{"type":"tool_use","name":"Bash","input":{"command":"CTL=x/devflow-ctl; $CTL config set phase 2 --slug s"}}]}}'
+    echo '{"type":"assistant","timestamp":"2026-12-04T10:02:00.000Z","message":{"id":"r3","usage":'"$u3"',"content":[{"type":"text","text":"a"}]}}'
+    echo '{"type":"assistant","timestamp":"2026-12-04T10:02:00.500Z","message":{"id":"r3","usage":'"$u3"',"content":[{"type":"tool_use","name":"Agent","input":{"description":"V1"}}]}}'
+  } > "$t"
+  mkdir -p "$BATS_TEST_TMPDIR/s/subagents"
+  {
+    echo '{"type":"assistant","timestamp":"2026-12-04T10:02:05.000Z","message":{"id":"a1","usage":{"input_tokens":1,"cache_creation_input_tokens":2000,"cache_read_input_tokens":0,"output_tokens":100},"content":[{"type":"tool_use","name":"Read","input":{}}]}}'
+    echo '{"type":"assistant","timestamp":"2026-12-04T10:02:09.000Z","message":{"id":"a2","usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":2000,"output_tokens":50},"content":[{"type":"text","text":"done"}]}}'
+  } > "$BATS_TEST_TMPDIR/s/subagents/agent-x.jsonl"
+  echo "$t"
+}
+
+@test "tokens: splits calls by phase, counts a response once, and puts a subagent in its phase" {
+  requires_python
+  local t; t="$(mk_transcript)"
+  run "$EVAL" tokens "$t" --json
+  [ "$status" -eq 0 ]
+  local j="$output"
+  [ "$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(len(d["phases"]))' <<<"$j")" = 2 ]
+  [ "$(python3 -c 'import json,sys; d=json.load(sys.stdin); p=d["phases"][0]; print(p["phase"], p["main"]["calls"])' <<<"$j")" = "0 1" ]
+  # phase 2 holds r2 and r3 (r3 is split over two lines and counted once)
+  [ "$(python3 -c 'import json,sys; d=json.load(sys.stdin); p=d["phases"][1]; print(p["phase"], p["main"]["calls"], p["main"]["cache_read"], p["main"]["cache_write_1h"])' <<<"$j")" = "2 2 2500 500" ]
+  [ "$(python3 -c 'import json,sys; d=json.load(sys.stdin); p=d["phases"][1]; print(p["subagents"], p["subagent_tokens"]["output"], p["subagent_max_tool_calls"])' <<<"$j")" = "1 150 1" ]
+}
+
+@test "tokens: --price adds a cost column, printed the same under a hostile locale" {
+  requires_python
+  local t; t="$(mk_transcript)"
+  run "$EVAL" tokens "$t" --price 4,5,8,0.2,20
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| Phase |"* ]]
+  [[ "$output" == *"Total cost: 0.02 USD"* ]]
+  if locale -a 2>/dev/null | grep -qi '^es_ES.utf'; then
+    LC_ALL=es_ES.UTF-8 run "$EVAL" tokens "$t" --price 4,5,8,0.2,20
+    [[ "$output" == *"Total cost: 0.02 USD"* ]]
+  fi
+}
+
+@test "tokens: usage errors exit 2" {
+  requires_python
+  run "$EVAL" tokens
+  [ "$status" -eq 2 ]
+  run "$EVAL" tokens "$BATS_TEST_TMPDIR/missing.jsonl"
+  [ "$status" -eq 2 ]
+  local t; t="$(mk_transcript)"
+  run "$EVAL" tokens "$t" --price 1,2,3
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"five values"* ]]
+}
