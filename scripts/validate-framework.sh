@@ -1386,7 +1386,11 @@ header "24. Validation Gate dispatch contract"
 #   24.4 the Orchestrator's Step 2 references validation-gate.md and does not
 #        redefine the dimensions;
 #   24.5 dimension rows name the request artifact only in the abstract, never
-#        context.md — so another caller can reuse them.
+#        context.md — so another caller can reuse them;
+#   24.6 the report is written by a Synthesizer subagent whose row keeps the
+#        conversation and the source code out, and Step 2 hands synthesis to it
+#        — the findings and the report stay out of the Orchestrator's context,
+#        which every later phase re-reads (F154).
 
 VG_FILE="$SKILLS_DIR/devflow/validation-gate.md"
 VG_CHECKLIST="$SKILLS_DIR/shared/artifact-checklist.md"
@@ -1450,7 +1454,23 @@ if [[ -f "$VG_FILE" && -f "$VG_CHECKLIST" ]]; then
     fi
   fi
 
-  [[ $ERRORS -eq $VG_ERRORS_BEFORE ]] && green "Every Validation Gate dimension loads ≤ $VG_MAX_STANDARDS standards, reads neither the conversation nor source code, names the request artifact abstractly, and every checklist item has exactly one owner"
+  # 24.6
+  vs_row="$(grep -E '^\| \*\*Synthesizer\*\* \|' "$VG_FILE" || true)"
+  if [[ -z "$vs_row" ]]; then
+    fail "devflow/validation-gate.md — no '| **Synthesizer** |' row: the report must be written outside the Orchestrator's context (F154)"
+  else
+    vs_dnr="$(awk -F'|' '{print $(NF-1)}' <<< "$vs_row")"
+    grep -qi 'conversation' <<< "$vs_dnr" \
+      || fail "devflow/validation-gate.md — the Synthesizer does not keep the conversation out of its context (Does NOT read column; F154)"
+    grep -qi 'source code' <<< "$vs_dnr" \
+      || fail "devflow/validation-gate.md — the Synthesizer does not keep source code out of its context (Does NOT read column; F154)"
+  fi
+  if [[ -f "$VG_ORCH" ]]; then
+    grep -q 'Synthesizer' <<< "$(awk '/^### Step 2 /{f=1;print;next} f&&/^### /{exit} f' "$VG_ORCH")" \
+      || fail "devflow/SKILL.md — Step 2 does not hand the synthesis to the Synthesizer (devflow/validation-gate.md → Synthesis; F154)"
+  fi
+
+  [[ $ERRORS -eq $VG_ERRORS_BEFORE ]] && green "Every Validation Gate dimension loads ≤ $VG_MAX_STANDARDS standards, reads neither the conversation nor source code, names the request artifact abstractly, every checklist item has exactly one owner, and a Synthesizer writes the report"
 else
   warn "devflow/validation-gate.md or shared/artifact-checklist.md not found — skipping Validation Gate dispatch check (run from the repo root)"
 fi

@@ -10,7 +10,7 @@ These conventions define where and how DevFlow agents persist state and artifact
 
 These files live only for the duration of a DevFlow session. They are not versioned and may be cleaned up after the feature is complete.
 
-**Path:** `docs/devflow/session/{slug}/` — the ONLY location for session state (`context.md`, `phase-state.md`, `test-registry.md`, `traceability.md`, `validation-report.md`). `devflow-ctl` is the enforcement engine for gates, scope, iteration limits, and locks, and it only ever reads and writes `docs/devflow/session/{slug}/phase-state.md` — a session split across two possible locations would mean the CLI and the agent disagree about what state exists.
+**Path:** `docs/devflow/session/{slug}/` — the ONLY location for session state (`context.md`, `phase-state.md`, `test-registry.md`, `traceability.md`, `validation-report.md`, and `validation-dimensions/` with the Validation Gate's findings files). `devflow-ctl` is the enforcement engine for gates, scope, iteration limits, and locks, and it only ever reads and writes `docs/devflow/session/{slug}/phase-state.md` — a session split across two possible locations would mean the CLI and the agent disagree about what state exists.
 
 > **If `/memories/` is available in the editor,** an agent MAY use it as an optional, read-only cache for its own convenience (e.g. remembering a detail across a very long session) — but it is NEVER a store for `phase-state.md`, `context.md`, or any file `devflow-ctl` reads or writes. Session state lives at the path above, unconditionally.
 
