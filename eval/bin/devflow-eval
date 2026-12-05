@@ -17,7 +17,7 @@
 #   devflow-eval list
 #   devflow-eval init  <task-dir> <dest-dir> [--reference <name>]
 #   devflow-eval score <task-dir> <result-dir>
-#   devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--json]
+#   devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
 #
 # `init` seeds a result workspace from the task's fixture/ (the starting
 # project a run modifies). --reference overlays reference/<name>/ on top — a

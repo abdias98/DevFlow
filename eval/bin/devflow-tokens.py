@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Token use of a DevFlow run, per phase, from a Claude Code transcript.
 
-Usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--json]
+Usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
 
 Claude Code only: it reads the session JSONL Claude Code writes under
 ~/.claude/projects/<project>/<session>.jsonl and the subagent transcripts in
@@ -11,6 +11,19 @@ A phase starts at the `devflow-ctl config set phase N` (or `phase set N`) call
 the Orchestrator makes — also when the CLI is called through a variable; everything before the first one is phase "0". A
 subagent counts in the phase during which it started. Usage is read from each
 API response (`message.usage`), counted once per response id.
+
+--split standalone cuts a standalone-agent session (devflow-feature) instead,
+since standalone agents never set a phase. A segment starts at the first
+devflow-ctl call that matches it and lasts until the next segment's call:
+
+  0-open              session start
+  1-understand        `init` (Step 0; questions and Understanding Summary)
+  1.5-critical-friend `artifacts check context` (end of Step 1)
+  2-plan              `config set rigor` (Step 2, once the Critical Friend
+                      gate is resolved; a gate call can be refused, so it
+                      does not mark the boundary)
+  5-implement         `gate set plan_approval approved`
+  8-close             `artifacts check feature` (report, Reviewer, closing)
 
 --price takes USD per million tokens for: base input, 5-minute cache write,
 1-hour cache write, cache read, output — copy them from the provider's pricing
@@ -27,6 +40,15 @@ import sys
 # The CLI is often called through a variable ($CTL config set phase 2), so the
 # phase pattern is matched anywhere in a command that mentions devflow-ctl.
 PHASE_RE = re.compile(r"(?:\bconfig\s+set\s+phase|\bphase\s+set)\s+(\d+(?:\.\d+)?)")
+SPLITS = {
+    "standalone": [
+        (re.compile(r"\binit\b.*--mode"), "1-understand"),
+        (re.compile(r"\bartifacts\s+check\s+context\b"), "1.5-critical-friend"),
+        (re.compile(r"\bconfig\s+set\s+rigor\b"), "2-plan"),
+        (re.compile(r"\bgate\s+set\s+plan_approval\s+approved\b"), "5-implement"),
+        (re.compile(r"\bartifacts\s+check\s+feature\b"), "8-close"),
+    ],
+}
 FIELDS = ("calls", "input", "cache_write_5m", "cache_write_1h", "cache_read", "output")
 
 
@@ -103,8 +125,8 @@ def cost(acc, price):
             + acc["cache_read"] * p_cr + acc["output"] * p_out) / 1e6
 
 
-def phase_of(ts, markers):
-    current = "0"
+def phase_of(ts, markers, start="0"):
+    current = start
     for mts, ph in markers:
         if ts and mts and ts >= mts:
             current = ph
@@ -112,7 +134,7 @@ def phase_of(ts, markers):
 
 
 def main(argv):
-    path, price, as_json = None, None, False
+    path, price, as_json, split = None, None, False, None
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -126,6 +148,11 @@ def main(argv):
             if len(price) != 5:
                 die("--price needs five values: IN,CW5,CW1H,CR,OUT")
             i += 2
+        elif a == "--split":
+            if i + 1 >= len(argv) or argv[i + 1] not in SPLITS:
+                die("--split takes one of: %s" % ", ".join(sorted(SPLITS)))
+            split = argv[i + 1]
+            i += 2
         elif a == "--json":
             as_json = True
             i += 1
@@ -135,7 +162,7 @@ def main(argv):
             path = a
             i += 1
     if not path:
-        die("usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--json]")
+        die("usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]")
     if not os.path.isfile(path):
         die("transcript not found: %s" % path)
 
@@ -144,15 +171,25 @@ def main(argv):
         die("no assistant responses in %s — is it a Claude Code session transcript?" % path)
 
     markers = []
+    seen_segments = set()
     for r in main_resp:
         for t in r["tools"]:
             cmd = (t.get("input") or {}).get("command") or ""
             if "devflow-ctl" not in cmd and "CTL" not in cmd:
                 continue
+            if split:
+                # A segment starts at its first matching call; repeats (a
+                # re-run check after a revision) do not move the boundary.
+                for rx, label in SPLITS[split]:
+                    if label not in seen_segments and rx.search(cmd):
+                        seen_segments.add(label)
+                        markers.append((r["ts"], label))
+                continue
             for ph in PHASE_RE.findall(cmd):
                 ph = ph[:-2] if ph.endswith(".0") else ph
                 markers.append((r["ts"], ph))
 
+    start = "0-open" if split else "0"
     phases = {}
     order = []
 
@@ -164,7 +201,7 @@ def main(argv):
         return phases[ph]
 
     for r in main_resp:
-        b = bucket(phase_of(r["ts"], markers))
+        b = bucket(phase_of(r["ts"], markers, start))
         add(b["main"], r["usage"])
         size = prompt_size(r["usage"])
         if b["ctx_first"] is None:
@@ -176,7 +213,7 @@ def main(argv):
         resp = responses(read_jsonl(sp))
         if not resp:
             continue
-        b = bucket(phase_of(resp[0]["ts"], markers))
+        b = bucket(phase_of(resp[0]["ts"], markers, start))
         b["subagents"] += 1
         tools = 0
         for r in resp:
@@ -186,7 +223,7 @@ def main(argv):
 
     def key(ph):
         try:
-            return float(ph)
+            return float(ph.split("-", 1)[0])
         except ValueError:
             return 0.0
     order.sort(key=key)

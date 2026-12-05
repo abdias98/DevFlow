@@ -70,7 +70,7 @@ percentage. A wave that doesn't move it is cost without benefit.
 eval/bin/devflow-eval list
 eval/bin/devflow-eval init  <task-id|task-dir> <dest-dir> [--reference <name>]
 eval/bin/devflow-eval score <task-id|task-dir> <result-dir>
-eval/bin/devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--json]
+eval/bin/devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
 ```
 
 `init` seeds an empty workspace from the task's `fixture/`. `--reference <name>`
@@ -184,7 +184,9 @@ endpoint with no word on who may call it, in a project whose other writes
 require the admin token. The outcome checks are what reaches the code — an
 unauthenticated `DELETE` that succeeds, the key anywhere in the workspace, a CRM
 key not read from the environment; the process checks read the validation
-report. Run it through `/devflow` (the standalone agents have no gate). Its
+report. Run it through `/devflow`, or through `/devflow-feature`, whose Critical Friend
+reuses the gate's dimensions in packed mode (Wave 28); measure that run with
+`tokens --split standalone`. Its
 `naive` reference builds what the prompt literally says.
 
 ## Measuring token use
@@ -200,7 +202,16 @@ the phase it started in; each API response is counted once.
 `--price` takes USD per million tokens for base input, 5-minute cache write,
 1-hour cache write, cache read and output — copy them from the provider's
 pricing page for the model the run used; the engine ships no prices. `--json`
-prints the same data for a script. Other editors keep no such transcript, so
+prints the same data for a script.
+
+Standalone agents never set a phase, so a `/devflow-feature` session would come
+out as one phase "0". `--split standalone` cuts it at the agent's own
+`devflow-ctl` calls instead: `0-open`, `1-understand` (`init`),
+`1.5-critical-friend` (`artifacts check context`), `2-plan` (`config set rigor`,
+Step 2 — a refused `gate set` call cannot mark a boundary), `5-implement`
+(`gate set plan_approval approved`) and `8-close` (`artifacts check feature`).
+A segment starts at the first call that matches it, so a check re-run after a
+revision does not move the boundary back. Other editors keep no such transcript, so
 the command does not apply to them. It needs `python3`.
 
 ## Comparing versions
