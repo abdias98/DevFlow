@@ -92,6 +92,19 @@ Present Critical Friend findings as a bulleted list **before** any plan, summary
 
 If no findings exist → proceed silently.
 
+### In the agent's report
+
+The Feature Agent, Bug-Fixer and Refactorer copy the check into their report under `## Critical Friend`, so what was examined survives the conversation:
+
+```
+## Critical Friend
+- **Standards loaded:** security.md (always), design-principles.md (always), {standard}.md ({its Apply when condition}), …
+- **Findings:** {the list above, or "None"}
+- **BLOCK decisions:** {accepted risk / revised approach, with the user's reason — or `assumption-risk` in CI/Autonomous — or "None"}
+```
+
+"Loaded" means the full standard was read; a Quick Card match is not a load. If a standard that applies was not read, list it with the reason (`security.md — not loaded: {reason}`) rather than leave it out. `devflow-ctl artifacts check feature|bugfix|refactor` fails the report when the section, the `**Standards loaded:**` line, `security.md` or `design-principles.md` is missing.
+
 ---
 
 ## Routing

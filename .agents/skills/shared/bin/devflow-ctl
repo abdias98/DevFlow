@@ -68,7 +68,8 @@
 #   doctor                                           Diagnose install/session health (exit 1 on failures)
 #   update [--check] [--ref <tag>] [--editor <p>]    Reinstall this profile at the latest release (--check: exit 1 if one is pending)
 #
-# Gates:    validation (pending|passed|blocked|accepted-risks)
+# Gates:    validation (pending|passed|blocked|accepted-risks) — 'passed' needs the
+#           session's validation-report.md with a CLEAR or WARNINGS verdict line
 #           confirmation, plan_approval (pending|approved|rejected)
 # Loops:    implement_review, implement_debug (max 3); plan_revision,
 #           validation_brainstorm (max 2). DEVFLOW_MAX_ITERATIONS overrides all.
@@ -410,6 +411,54 @@ gate_allowed_values() {
   esac
 }
 
+# The Validation Gate's verdict, read from the report's canonical verdict line
+# (F143): `**Verdict:** CLEAR|WARNINGS|BLOCKED ...`, or a `## Verdict` heading
+# whose first non-empty line starts with one of the three words (an emoji or
+# bold markers may come first). Prints the word, or nothing when the report has
+# no verdict, or more than one. Free text elsewhere in the report is never read:
+# real reports say "no 🔴 BLOCK findings" or "→ BLOCK by default; waived" in
+# CLEAR reports, so scanning for BLOCK would refuse honest ones.
+_validation_verdict() { # <report>
+  [[ -f "$1" ]] || return 0
+  LC_ALL=C awk '
+    function word(s,   u) {
+      u = toupper(s)
+      gsub(/[^A-Z]+/, " ", u); sub(/^ +/, "", u)
+      split(u, w, " ")
+      if (w[1] == "CLEAR" || w[1] == "WARNINGS" || w[1] == "BLOCKED") return w[1]
+      return ""
+    }
+    /^\*\*Verdict:?\*\*:?/ {
+      line = $0; sub(/^\*\*Verdict:?\*\*:?/, "", line)
+      v = word(line); if (v != "") { n++; found = v }
+      inv = 0; next
+    }
+    /^#+ +Verdict *$/ { inv = 1; next }
+    inv && /^#/ { inv = 0 }
+    inv && NF { v = word($0); if (v != "") { n++; found = v }; inv = 0 }
+    END { if (n == 1) print found }
+  ' "$1"
+}
+
+_validation_gate_check_report() { # <report>
+  local report="$1" verdict
+  FRICTION_EVENT="gate-refused"
+  if [[ ! -f "$report" ]]; then
+    FRICTION_DETAIL="validation:passed:no-report"
+    fail "cannot set validation 'passed': no validation report at $report — write it first (shared/artifact-checklist.md → Validation Gate)"
+  fi
+  verdict="$(_validation_verdict "$report")"
+  case "$verdict" in
+    CLEAR|WARNINGS) FRICTION_EVENT="" ;;
+    BLOCKED)
+      FRICTION_DETAIL="validation:passed:blocked"
+      fail "cannot set validation 'passed': the report's verdict is BLOCKED — set 'blocked' and ask the user (accept risks, revise, cancel)" ;;
+    *)
+      FRICTION_DETAIL="validation:passed:no-verdict"
+      fail "cannot set validation 'passed': $report has no single verdict line — add '**Verdict:** CLEAR', 'WARNINGS' or 'BLOCKED' (shared/artifact-checklist.md → Validation Gate)" ;;
+  esac
+}
+
 cmd_gate() {
   resolve_session
   local action="${1:-}" gate="${2:-}" value="${3:-}"
@@ -434,6 +483,10 @@ cmd_gate() {
       # Transition invariants — illegal states are rejected no matter what the agent intends.
       if [[ "$gate" == "validation" && "$value" == "accepted-risks" && "$current" != "blocked" ]]; then
         die "validation can only move to 'accepted-risks' from 'blocked' (current: ${current:-unset}) — accepted-risks records a user decision over BLOCK findings"
+      fi
+      # F143: 'passed' is a claim about the report, so the report must back it.
+      if [[ "$gate" == "validation" && "$value" == "passed" ]]; then
+        _validation_gate_check_report "$SESSION_ROOT/$SLUG/validation-report.md"
       fi
       if [[ "$gate" == "confirmation" && "$value" == "approved" ]]; then
         local val_state; val_state="$(fm_get gates.validation)"
@@ -866,10 +919,10 @@ artifacts_required() {
     spec)       printf '%s\n' "Digest" "Context" "Design Fit" "Architecture" "Domain Glossary" "Data Structures" "Reusability" "State & Interaction Matrix" "Standards Applied" "Test Architecture" "Risk" "Design Decisions" "Constraints" ;;
     plan)       printf '%s\n' "Digest" "File Map" "Feature-Level Scenarios" "Task" "Self-Review" ;;
     review)     printf '%s\n' "Summary" "Findings" "Verdict" "Coverage" ;;
-    validation) printf '%s\n' "Assumptions" "Standards Scan" "Contradictions" "Security" "Architecture Risks" "Alternatives" ;;
-    feature)    printf '%s\n' "Summary" "Definition of Done" "Files Changed" "Tasks Completed" "Tests" "Self-Review" ;;
-    bugfix)     printf '%s\n' "Bug Report" "Root Cause" "Reproduction Test" "Fix Applied" "Verification" "Definition of Done" ;;
-    refactor)   printf '%s\n' "Scope" "Changes Applied" "Regression Guard" "Definition of Done" ;;
+    validation) printf '%s\n' "Assumptions" "Standards Scan" "Contradictions" "Security" "Architecture Risks" "Alternatives" "Coverage" ;;
+    feature)    printf '%s\n' "Summary" "Definition of Done" "Files Changed" "Tasks Completed" "Tests" "Self-Review" "Critical Friend" ;;
+    bugfix)     printf '%s\n' "Bug Report" "Root Cause" "Reproduction Test" "Fix Applied" "Verification" "Definition of Done" "Critical Friend" ;;
+    refactor)   printf '%s\n' "Scope" "Changes Applied" "Regression Guard" "Definition of Done" "Critical Friend" ;;
     perf)       printf '%s\n' "Summary" "Static Analysis Findings" "Benchmark Results" "Recommendations" ;;
     migration)  printf '%s\n' "Schema Changes" "Migration Files Generated" "Compatibility Analysis" "Rollback Plan" ;;
     contract)   printf '%s\n' "Endpoints Validated" "Contract Definition" "Discrepancies" "Coverage Summary" ;;
@@ -1051,6 +1104,62 @@ _artifacts_check_review_coverage() {
     fail "review '$review_path' — ## Coverage does not account for the Correctness & Behavior dimension (ran, or skipped with its reason and diff signals)"
     return 1
   fi
+  return 0
+}
+
+_artifacts_section_text() { # <file> <heading regex> — body of the first matching ## section
+  awk -v h="$2" '
+    f && /^## / { exit }
+    $0 ~ "^## (.* )?" h { f = 1; next }
+    f { print }
+  ' "$1"
+}
+
+# A validation report must say what it examined (F145): which standards were
+# loaded in full and what the deterministic scan did. Without it a report that
+# read only the Quick Card looks the same as one that applied every standard.
+# It also needs the single verdict line the gate reads (F143), so a report that
+# passes here can always be read by `gate set validation passed`.
+_artifacts_check_validation() { # <report>
+  local report="$1" coverage
+  coverage="$(_artifacts_section_text "$report" "Coverage")"
+  if [[ -z "$(tr -d '[:space:]' <<< "$coverage")" ]]; then
+    fail "validation report '$report' — ## Coverage is empty: list the standards loaded in full, the scan run or skipped (and why) and the execution mode (shared/artifact-checklist.md → Validation Gate)"
+    return 1
+  fi
+  if ! grep -qE '[a-z-]+\.md' <<< "$coverage"; then
+    fail "validation report '$report' — ## Coverage names no standard loaded in full: list each one as {standard}.md, or 'none — {reason}'"
+    return 1
+  fi
+  if ! grep -qi 'scan' <<< "$coverage"; then
+    fail "validation report '$report' — ## Coverage does not account for 'devflow-ctl scan all' (ran, or skipped with its reason)"
+    return 1
+  fi
+  if [[ -z "$(_validation_verdict "$report")" ]]; then
+    fail "validation report '$report' — no single verdict line: add '**Verdict:** CLEAR', 'WARNINGS' or 'BLOCKED'"
+    return 1
+  fi
+  return 0
+}
+
+# The standalone agents' Critical Friend check leaves no trace of what it
+# loaded (F152). Its section in the report names the standards loaded in full;
+# security.md and design-principles.md apply to every request
+# (shared/critical-friend.md → Check 1), so each is listed or explained.
+_artifacts_check_critical_friend() { # <report>
+  local report="$1" body loaded std
+  body="$(_artifacts_section_text "$report" "Critical Friend")"
+  loaded="$(grep -iE '^[-*[:space:]]*\*\*Standards loaded:?\*\*:?' <<< "$body" || true)"
+  if [[ -z "$loaded" ]] || ! grep -qE '[a-z-]+\.md' <<< "$loaded"; then
+    fail "report '$report' — ## Critical Friend has no '**Standards loaded:**' line naming the standards read in full (shared/critical-friend.md → Output Format)"
+    return 1
+  fi
+  for std in security.md design-principles.md; do
+    if ! grep -qF "$std" <<< "$loaded"; then
+      fail "report '$report' — ## Critical Friend does not list $std, which applies to every request (shared/critical-friend.md → Check 1): load it, or name it with the reason it was not"
+      return 1
+    fi
+  done
   return 0
 }
 
@@ -1237,7 +1346,9 @@ cmd_artifacts() {
   fi
   case "$type" in
     context)                 _artifacts_check_dod "$path" bullets ;;
-    feature|bugfix|refactor) _artifacts_check_dod "$path" table ;;
+    feature|bugfix|refactor) _artifacts_check_dod "$path" table
+                             _artifacts_check_critical_friend "$path" ;;
+    validation)              _artifacts_check_validation "$path" ;;
   esac
   FRICTION_EVENT=""
   ok "artifact '$path' has all required $type sections"
@@ -1792,24 +1903,24 @@ _escape_valid_class() {
   esac
 }
 
-# layer is one of the fixed six, or "reviewer:<dimension>" with any non-empty
-# dimension -- the dimension name is free text (subagent names may change),
-# so only the "reviewer:" prefix shape is validated, not an enum of dimensions.
+# layer is one of the fixed six, or "reviewer:<dimension>" / "validation:<dimension>"
+# (a Validation Gate dimension, F144) with any non-empty dimension -- the name is
+# free text (subagent names may change), so only the prefix shape is validated.
 _escape_valid_layer() {
   case "$1" in
     brainstorm|spec|plan-tests|implementer|verifier|standard-missing) return 0 ;;
-    reviewer:?*) return 0 ;;
+    reviewer:?*|validation:?*) return 0 ;;
     *) return 1 ;;
   esac
 }
 
 # Layers whose failure says something about the framework rather than about
-# one cycle's execution: a standard that doesn't exist, a Reviewer dimension or
-# the Verifier that looked and missed, a spec or plan template that let the
-# scenario fall through.
+# one cycle's execution: a standard that doesn't exist, a Reviewer or Validation
+# Gate dimension or the Verifier that looked and missed, a spec or plan template
+# that let the scenario fall through.
 _escape_framework_layer() {
   case "$1" in
-    standard-missing|verifier|spec|plan-tests|reviewer:?*) return 0 ;;
+    standard-missing|verifier|spec|plan-tests|reviewer:?*|validation:?*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -1833,7 +1944,7 @@ cmd_escape() {
       [[ -n "$class" && -n "$layer" && -n "$ref" && -n "$note" ]] || \
         die 'usage: devflow-ctl escape add --class <class> --layer <layer> --ref "<PR#/issue/incident>" --note "<description>" [--slug <cycle-slug>]'
       _escape_valid_class "$class" || die "escape add: --class must be one of logic|state-transitions|side-effects|caller-contract|data-limits|partial-failure|standard-design (got '$class')"
-      _escape_valid_layer "$layer" || die "escape add: --layer must be one of brainstorm|spec|plan-tests|implementer|verifier|standard-missing|reviewer:<dimension> (got '$layer')"
+      _escape_valid_layer "$layer" || die "escape add: --layer must be one of brainstorm|validation:<dimension>|spec|plan-tests|implementer|verifier|standard-missing|reviewer:<dimension> (got '$layer')"
       mkdir -p "$(dirname "$ESCAPE_FILE")"
       if [[ ! -f "$ESCAPE_FILE" ]]; then
         {

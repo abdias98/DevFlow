@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### ✨ Added
+
+- **The Validation Gate's report must back the gate (F142, F143, F145, Wave 27).** `devflow-ctl gate set validation passed` now reads the session's `validation-report.md` and refuses — exit 1, logged to `friction.log` as `gate-refused` — when there is no report, no single `**Verdict:** CLEAR|WARNINGS|BLOCKED` line, or a BLOCKED verdict. Only the verdict line is read: real reports say "no 🔴 BLOCK findings" in CLEAR verdicts, so scanning the text for BLOCK would refuse honest reports. `artifacts check validation` requires a `## Coverage` that names the standards loaded in full and what `scan all` did, plus the verdict line, and the Orchestrator now runs it in Phase 2, before setting the gate, not only before the Finalizer. In a measured cycle, Phase 2 read only the Quick Card and cited five standards it never opened; Coverage makes that visible.
+- **Escape layer `validation:{dimension}` (F144, Wave 27).** A defect whose evidence was already in `context.md` (a BLOCK trigger, a contradiction, a missing auth requirement) and that the Validation Gate did not raise is now recorded against the gate. It is a framework layer, like `reviewer:{dimension}`, so it reaches the framework memory.
+- **`## Critical Friend` in the feature, bug-fix and refactor reports (F152, Wave 27).** The Step 1.5 check of the three standalone agents that write production code now leaves a record: the standards loaded in full, the findings and the user's decision on each BLOCK. `artifacts check feature|bugfix|refactor` fails without it, or when `security.md` or `design-principles.md` (which apply to every request) is neither listed as loaded nor given a reason.
+
 ## [4.25.0] — 2026-11-28
 
 > **The self-update release.** Updating DevFlow meant re-running `install.sh` by hand and picking the editor profile again, with nothing saying a newer release existed. `/devflow-update` detects the profile of the install it runs in, shows the release notes since the installed version and, once approved, reinstalls that profile at the latest release — the same run as a pinned manual install. `install.sh` now records what it installed per profile, so each install knows its own version.

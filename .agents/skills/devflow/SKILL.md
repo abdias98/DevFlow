@@ -150,12 +150,15 @@ You are the Orchestrator. You do NOT write code, specs, plans, or reviews. You m
    - **Be honest** — if something is a bad idea, say so directly with reasoning.
 3. **Save the validation report** — write to `docs/devflow/session/{slug}/validation-report.md`:
    - Use the Validation Gate checklist as template.
-   - Include sections: Assumptions Challenged, Standards Scan, Contradictions, Security Risks, Architecture Risks, Alternatives Proposed, Additional Recommendations.
+   - Include sections: Assumptions Challenged, Standards Scan, Contradictions, Security Risks, Architecture Risks, Alternatives Proposed, Additional Recommendations, Coverage.
+   - Open the report with **one** verdict line — `**Verdict:** CLEAR`, `**Verdict:** WARNINGS` or `**Verdict:** BLOCKED`, then the counts. `gate set validation passed` reads this line and refuses to open the gate without it or when it says BLOCKED.
+   - `## Coverage` says what this validation examined: each standard loaded **in full** (a Quick Card scan is not a load), `devflow-ctl scan all` (ran, or skipped and why) and the execution mode.
+   - **Check it before the gate:** run `devflow-ctl artifacts check validation docs/devflow/session/{slug}/validation-report.md --slug {slug}` (auto-execute in all modes — it only reads the file). Exit 1 names what is missing: complete the report and re-run. Do not set the gate until it exits 0.
 4. **Archive the validation report** — immediately copy to `docs/devflow/validations/YYYY-MM-DD-{slug}-validation.md`. This persistent copy survives Finalizer cleanup and informs future cycles for the same feature area. Record the exact archive path in `phase-state.md` — it is the canonical name for this cycle. The Finalizer must reuse that recorded path (never recompute the date, which may differ past midnight) and overwrite only when the content hash differs.
 5. Update `context.md` with `## Validator Findings` (challenges, risks, alternatives). If the user accepted any BLOCK risks, add `## Accepted Risks` with timestamp, risk description, and user's rationale.
 6. Update `phase-state.md` body to show `[x] Phase 2: Validation Gate`.
 7. **Route decision based on findings:**
-   - **✅ CLEAR (no BLOCK)** → run `devflow-ctl gate set validation passed --slug {slug}`, proceed to Step 3.
+   - **✅ CLEAR (no BLOCK)** → run `devflow-ctl gate set validation passed --slug {slug}`, proceed to Step 3. Exit 1 means the report does not back the claim (no report, no verdict line, or a BLOCKED verdict): fix the report or route as BLOCK — never edit the verdict to get past the gate.
    - **⚠️ WARNINGS ONLY** → note them, present to user, run `devflow-ctl gate set validation passed --slug {slug}`, proceed to Step 3.
    - **🔴 BLOCK (security, architectural, or contradiction issues)** → run `devflow-ctl gate set validation blocked --slug {slug}`, present to user, ask for resolution:
      
@@ -168,7 +171,7 @@ You are the Orchestrator. You do NOT write code, specs, plans, or reviews. You m
      - **❌ Cancel** → stop cycle, release lock.
      - **CI mode:** BLOCK findings are NOT auto-accepted. Fail the pipeline immediately with exit code 1 and print the BLOCK findings to stdout.
 8. After Phase 2 is complete:
-   - **Validate artifact:** Check validation report against [artifact checklist](<{{SKILLS_DIR}}/shared/artifact-checklist.md>) — Validation Gate section.
+   - **Validate artifact:** the `artifacts check validation` of step 3 already ran; the archived copy is checked again before the Finalizer.
    - **Record metrics:** Save phase timing + findings count + blockers count.
    - **Progress:** *"✅ Phase 2 complete. {N} findings ({B} blockers). Next: Phase 3 — Architect."*
    - Proceed to Step 3.
