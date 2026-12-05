@@ -70,6 +70,7 @@
 #
 # Gates:    validation (pending|passed|blocked|accepted-risks) — 'passed' needs the
 #           session's validation-report.md with a CLEAR or WARNINGS verdict line
+#           and returns to 'pending' only from 'blocked' (✏️ Revise)
 #           confirmation, plan_approval (pending|approved|rejected)
 # Loops:    implement_review, implement_debug (max 3); plan_revision,
 #           validation_brainstorm (max 2). DEVFLOW_MAX_ITERATIONS overrides all.
@@ -347,6 +348,20 @@ cmd_init() {
     echo "> Machine-readable state lives in the frontmatter above — manage it with \`devflow-ctl\`."
     echo "> The sections below are the human-readable session log."
     echo ""
+    # F161: the Orchestrator verifies '[x] Phase N' lines after each phase, so
+    # the list it ticks must exist from the start (memory-conventions.md).
+    if [[ "$mode" == "lifecycle" ]]; then
+      echo "## Completed Phases"
+      echo "- [ ] Phase 1: Brainstormer"
+      echo "- [ ] Phase 2: Validation Gate"
+      echo "- [ ] Phase 3: Architect"
+      echo "- [ ] Phase 4: Planner"
+      echo "- [ ] Phase 5: Implementer"
+      echo "- [ ] Phase 6: Reviewer"
+      echo "- [ ] Phase 7: Debugger (conditional)"
+      echo "- [ ] Phase 8: Finalizer"
+      echo ""
+    fi
     echo "## Iteration Log"
     echo "| # | From | To | Reason |"
     echo "|---|------|----|--------|"
@@ -483,6 +498,12 @@ cmd_gate() {
       # Transition invariants — illegal states are rejected no matter what the agent intends.
       if [[ "$gate" == "validation" && "$value" == "accepted-risks" && "$current" != "blocked" ]]; then
         die "validation can only move to 'accepted-risks' from 'blocked' (current: ${current:-unset}) — accepted-risks records a user decision over BLOCK findings"
+      fi
+      # F159: ✏️ Revise sends a blocked gate back to 'pending' for the next pass;
+      # an open gate is never reopened that way — that would discard a decision.
+      if [[ "$gate" == "validation" && "$value" == "pending" && -n "$current" \
+            && "$current" != "pending" && "$current" != "blocked" ]]; then
+        die "validation can only return to 'pending' from 'blocked' (current: $current) — 'pending' marks a revision awaiting the next pass, not a way to reopen a resolved gate"
       fi
       # F143: 'passed' is a claim about the report, so the report must back it.
       if [[ "$gate" == "validation" && "$value" == "passed" ]]; then

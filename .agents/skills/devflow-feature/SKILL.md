@@ -86,6 +86,7 @@ Present findings with evidence — a standard citation (`{standard}.md §{N} →
 6. If not found → perform [Quick Stack Detection](<{{SKILLS_DIR}}/shared/stack-detection.md>) and write it to `context.md`.
 7. Obtain: full Stack Profile (language, framework, test command, source root, etc.).
 8. **Initialize metrics:** create `docs/devflow/metrics/YYYY-MM-DD-{slug}-metrics.md` using the [metrics template](<{{SKILLS_DIR}}/shared/metrics-template.md>) — *Standalone Agent Metrics Format* — with the started timestamp, `Agent: Feature Agent`, slug, and stack. Leave quality values empty (filled in Step 10).
+9. **Classify rigor** — [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → Step 0 — Session Opening, item 7: `devflow-ctl config set rigor {level}`. The level decides the verifier and supervisor thresholds (§8).
 
 ### Step 3 — Analyze the Target Area
 
@@ -154,27 +155,7 @@ For each task in the approved plan:
 
 **Lint/typecheck gate first** — see [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → Lint / Typecheck Gate. Run it before the review itself, scoped to the changed files where possible.
 
-After all tasks are complete, verify the implementation. The verification method depends on environment capabilities:
-
-**If `subagents: yes` in `context.md` → `## Environment Capabilities` AND the plan is non-trivial (2+ tasks OR more than 3 files affected):**
-
-> Rationale: a fresh-context verifier pass is cheap compared to a full Reviewer BLOCK loop, so any non-trivial feature benefits from it. Only trivial single-task, single-file features skip the verifier.
-
-Dispatch a **fresh-context verifier subagent** following the [verifier-subagent.md](<{{SKILLS_DIR}}/shared/verifier-subagent.md>) canonical pattern (same as the lifecycle Implementer). The verifier:
-- Reads the feature plan + modified files from scratch (no inherited Feature Agent bias).
-- Checks 4 axes: structural completeness, scope compliance, plan compliance, obvious issues.
-- Returns findings (BLOCK/WARN/INFO) + verdict (PASS/PASS_WITH_WARNINGS/FAIL).
-- The Feature Agent acts on findings: fix BLOCKs and re-verify, note WARNs for the Reviewer.
-
-**Otherwise (inline self-review):**
-
-Run a critical self-review with a deliberate context reset:
-- **Security:** any input validation missing? any hardcoded secrets? any injection risks?
-- **Naming:** consistent with project conventions?
-- **SOLID:** does the new code respect SRP and OCP?
-- **Clean Architecture:** are dependencies inward? any forbidden imports?
-- **Performance:** any N+1 queries, unbounded collections, or blocking I/O?
-- **Honesty check:** Is there anything about this implementation that you would critique if a colleague wrote it?
+After all tasks are complete, verify the implementation as [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → §8 defines: the rigor level set in Step 2 decides between a fresh-context verifier subagent ([verifier-subagent.md](<{{SKILLS_DIR}}/shared/verifier-subagent.md>)) and an inline self-review, and the self-review covers every standard whose domain the change applies to — not a fixed list. The verifier reads the feature plan and the modified files from scratch; fix its BLOCKs and re-verify, note its WARNs for the Reviewer.
 
 If a BLOCK issue is found **that can be fixed within the files already in the approved plan** → run `devflow-ctl iterate implement_review --slug {slug}`; on exit 0, fix it before continuing. On exit 1 (limit exceeded) → present the findings to the user instead of looping.
 If the fix falls in the Impact Zone with a closed coherence reason → fix it and record `devflow-ctl scope justify <file> "<reason>"`. Otherwise → defer it: `devflow-ctl backlog add <file> "<reason>" --severity {incomplete|info}` and mention it in the final report (`rules.md` → Scope-Locking — Three Zones).

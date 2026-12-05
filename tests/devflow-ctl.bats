@@ -60,6 +60,15 @@ setup() {
   [ "$output" = "---" ]
 }
 
+@test "init: a lifecycle session starts with the unticked Completed Phases list (F161)" {
+  "$CTL" init --mode lifecycle --slug demo >/dev/null
+  local f="$DEVFLOW_SESSION_ROOT/demo/phase-state.md"
+  grep -q '^## Completed Phases$' "$f"
+  [ "$(grep -c '^- \[ \] Phase [1-8]: ' "$f")" -eq 8 ]
+  "$CTL" init --mode feature --slug feat >/dev/null
+  ! grep -q '^## Completed Phases$' "$DEVFLOW_SESSION_ROOT/feat/phase-state.md"
+}
+
 @test "init: refuses to overwrite an existing session" {
   "$CTL" init --mode lifecycle --slug dup >/dev/null
   run "$CTL" init --mode lifecycle --slug dup
@@ -103,6 +112,28 @@ setup() {
   "$CTL" gate set validation blocked --slug g
   run "$CTL" gate set validation accepted-risks --slug g
   [ "$status" -eq 0 ]
+}
+
+@test "gate: ✏️ Revise sends a blocked validation gate back to pending (F159)" {
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  "$CTL" gate set validation blocked --slug g >/dev/null
+  run "$CTL" gate set validation pending --slug g
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"blocked → pending"* ]]
+}
+
+@test "gate: a resolved validation gate cannot return to pending (F159)" {
+  "$CTL" init --mode lifecycle --slug g >/dev/null
+  "$CTL" gate set validation blocked --slug g >/dev/null
+  "$CTL" gate set validation accepted-risks --slug g >/dev/null
+  run "$CTL" gate set validation pending --slug g
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"only return to 'pending' from 'blocked'"* ]]
+  "$CTL" init --mode lifecycle --slug g2 >/dev/null
+  validation_report g2 '**Verdict:** CLEAR — 0 BLOCK'
+  "$CTL" gate set validation passed --slug g2 >/dev/null
+  run "$CTL" gate set validation pending --slug g2
+  [ "$status" -eq 2 ]
 }
 
 @test "gate: confirmation cannot be approved while validation unresolved" {
