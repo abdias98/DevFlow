@@ -463,12 +463,16 @@ _validation_verdict() { # <report>
 
 # The Critical Friend's findings files (F162): each holds one canonical count
 # line, `**Count:** {B} BLOCK, {W} WARN, {I} INFO`. 'passed' needs at least one
-# file, exactly one count line in each, and no BLOCK. Only that line is read.
+# file, exactly one count line in each, and no BLOCK. Only that line is read;
+# files archived from an earlier pass ({n}-pass{N}.md) are skipped.
 _critical_friend_check_findings() { # <dir>
   local dir="$1" f n b found=0
   FRICTION_EVENT="gate-refused"
   for f in "$dir"/*.md; do
     [[ -f "$f" ]] || continue
+    # An earlier pass archived after ✏️ Revise ({n}-pass{N}.md) is history,
+    # not the current state of the request.
+    [[ "$(basename "$f")" == *-pass[0-9]*.md ]] && continue
     found=1
     n="$(LC_ALL=C grep -cE '^\*\*Count:\*\* [0-9]+ BLOCK' "$f" || true)"
     if [[ "$n" != "1" ]]; then

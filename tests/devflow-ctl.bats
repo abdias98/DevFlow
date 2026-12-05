@@ -953,6 +953,12 @@ cf_findings() { # cf_findings <slug> <n> <count line> — one Critical Friend fi
   cf_findings f 2 '**Count:** 0 BLOCK, 0 WARN, 2 INFO'
   run "$CTL" gate set critical_friend passed --slug f
   [ "$status" -eq 0 ]
+  # a file archived from an earlier pass does not count
+  cf_findings f 1-pass1 '**Count:** 3 BLOCK, 0 WARN, 0 INFO'
+  "$CTL" gate set critical_friend blocked --slug f >/dev/null
+  "$CTL" gate set critical_friend pending --slug f >/dev/null
+  run "$CTL" gate set critical_friend passed --slug f
+  [ "$status" -eq 0 ]
 }
 
 @test "gate: plan_approval waits for the critical_friend gate (F162)" {
