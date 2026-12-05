@@ -103,6 +103,7 @@ Otherwise proceed to Step 2.
 7. If not found → perform [Quick Stack Detection](<{{SKILLS_DIR}}/shared/stack-detection.md>) and write it to `context.md`.
 8. Obtain: `Test Command`, `Test Command (single file)`, `Test Root`, `Test Utilities`.
 9. **Initialize metrics:** create `docs/devflow/metrics/YYYY-MM-DD-{slug}-metrics.md` using the [metrics template](<{{SKILLS_DIR}}/shared/metrics-template.md>) — *Standalone Agent Metrics Format* — with the started timestamp, `Agent: Refactorer`, slug, and stack. Leave quality values empty (filled in Step 10).
+10. **Classify rigor** — [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → Step 0 — Session Opening, item 7: `devflow-ctl config set rigor {level}`. The level decides the verifier and supervisor thresholds (§8).
 
 ### Step 3 — Analyze the Target Code
 
@@ -183,23 +184,9 @@ Do NOT commit yet — the commit happens in Step 7, after the post-refactor beha
   - **Pair:** ask the user to run both commands and paste the output. Do NOT commit until PASS is confirmed for both.
 - **If no test infrastructure exists:** this check is manual — the final report's verification instructions are the only safety net. Proceed to self-review below; the commit still waits for that self-review to clear.
 
-After all changes are applied, verify the refactoring. The verification method depends on environment capabilities:
+After all changes are applied, verify the refactoring as [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → §8 defines: the rigor level set in Step 2 decides between a fresh-context verifier subagent ([verifier-subagent.md](<{{SKILLS_DIR}}/shared/verifier-subagent.md>)) and an inline self-review, and the self-review covers every standard whose domain the change applies to — not a fixed list.
 
-**If `subagents: yes` in `context.md` → `## Environment Capabilities` AND the refactor touches 3+ files:**
-
-Dispatch a **fresh-context verifier subagent** following the [verifier-subagent.md](<{{SKILLS_DIR}}/shared/verifier-subagent.md>) canonical pattern. The verifier:
-- Reads the refactor plan + modified files from scratch (no inherited Refactorer bias).
-- Checks: structural completeness (all planned changes applied?), scope compliance, plan compliance, and **behavior preservation** (imports, exports, public APIs unchanged — the key refactoring invariant).
-- Returns findings (BLOCK/WARN/INFO) + verdict.
-
-**Otherwise (inline self-review):**
-
-Run a critical self-review:
-- **Behavior preservation:** are all public APIs (exports, signatures, return types) unchanged?
-- **Naming:** consistent with project conventions?
-- **SOLID:** did the refactoring improve SRP and OCP, or did it introduce new violations?
-- **Clean Architecture:** are dependencies still pointing inward?
-- **Honesty check:** Is there anything about this refactoring that you would critique if a colleague did it?
+Both add the refactoring invariant to their checks: **behavior preservation** — imports, exports and public APIs (signatures, return types) unchanged. The verifier reads the refactor plan and the modified files from scratch.
 
 If a BLOCK issue is found **that can be fixed within the approved scope** → run `devflow-ctl iterate implement_review --slug {slug}`; on exit 0, fix it before continuing. On exit 1 (limit exceeded) → present the findings to the user instead of looping.
 If the fix falls in the Impact Zone with a closed coherence reason → fix it and record `devflow-ctl scope justify <file> "<reason>"`. Otherwise → defer it: `devflow-ctl backlog add <file> "<reason>" --severity {incomplete|info}` and mention it in the final report (`rules.md` → Scope-Locking — Three Zones).

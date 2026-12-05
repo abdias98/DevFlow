@@ -63,7 +63,7 @@ Plan incomplete or ambiguous     → Phase 4 (revise)
 Finalizer finds failing tests    → Phase 7 (Debugger)
 ```
 
-- Maximum **3 iteration loops** per phase before escalating to the user.
+- Each loop has its own limit, enforced by `devflow-ctl iterate {loop}` (exit 1 = escalate to the user) — see [SKILL.md → Iteration Tracking](<{{SKILLS_DIR}}/devflow/SKILL.md>). Do not restate the numbers here.
 - NEVER proceed past the Confirmation Gate without explicit user approval.
 
 ## Rollback

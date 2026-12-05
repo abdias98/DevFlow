@@ -178,7 +178,7 @@ checkpoints:                    # rollback SHAs, recorded via `devflow-ctl check
 
 1. Created by `devflow-ctl init` — never write it by hand.
 2. State changes go through `devflow-ctl` subcommands (`gate set`, `config set`, `iterate`, `lock`, `checkpoint set`). The CLI rejects illegal transitions (e.g., approving the Confirmation Gate while the Validation Gate is blocked).
-3. The markdown body below the frontmatter remains free-form for the human log (Completed Phases, Iteration Log, Escalation Log) and is still edited by agents directly.
+3. The markdown body below the frontmatter remains free-form for the human log (Completed Phases, Iteration Log, Escalation Log) and is still edited by agents directly. `init --mode lifecycle` writes the Completed Phases list unticked; each phase ticks its own line.
 
 ```markdown
 # DevFlow Phase State

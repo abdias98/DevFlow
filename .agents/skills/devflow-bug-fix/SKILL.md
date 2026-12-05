@@ -93,6 +93,7 @@ Present findings with evidence — a standard citation (`{standard}.md §{N} →
 6. If not found → perform [Quick Stack Detection](<{{SKILLS_DIR}}/shared/stack-detection.md>) and write it to `context.md`.
 7. Obtain: `Test Command`, `Test Command (single file)`, `Test Root`, `Test Utilities`.
 8. **Initialize metrics:** create `docs/devflow/metrics/YYYY-MM-DD-{slug}-metrics.md` using the [metrics template](<{{SKILLS_DIR}}/shared/metrics-template.md>) — *Standalone Agent Metrics Format* — with the started timestamp, `Agent: Bug-Fixer`, slug, and stack. Leave quality values empty (filled in Step 11).
+9. **Classify rigor** — [standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → Step 0 — Session Opening, item 7: `devflow-ctl config set rigor {level}`. The level decides the verifier and supervisor thresholds (§8).
 
 ### Step 3 — Analyze the Target Code
 

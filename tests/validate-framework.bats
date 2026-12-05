@@ -927,7 +927,45 @@ JSON
 
 run_section_24() {
   cd "$FIXTURE" || return 1
-  run bash -c "bash '$VALIDATE' 2>&1 | sed -nE '/24\\. Validation Gate/,/════/p'"
+  run bash -c "bash '$VALIDATE' 2>&1 | sed -nE '/24\\. Validation Gate/,/25\\. One source/p'"
+}
+
+run_section_25() {
+  cd "$FIXTURE" || return 1
+  run bash -c "bash '$VALIDATE' 2>&1 | sed -nE '/25\\. One source/,/════/p'"
+}
+
+# A lifecycle.md without counts, an Orchestrator whose loop table matches the
+# CLI's defaults, and a standalone agent that defers to standalone-execution §8.
+mk_limits() {
+  mkdir -p "$FIXTURE/.agents/skills/devflow" "$SHARED/bin" "$FIXTURE/.agents/skills/devflow-feature"
+  printf '# Lifecycle\n\n- Each loop has its own limit (SKILL.md → Iteration Tracking).\n' > "$FIXTURE/.agents/skills/devflow/lifecycle.md"
+  cat > "$FIXTURE/.agents/skills/devflow/SKILL.md" <<'MD'
+# Orchestrator
+
+## Iteration Tracking
+
+| Phase Loop | Loop | Max Loops | Loop Trigger | Escalation After |
+|-----------|------|:---------:|--------------|------------------|
+| 2 → 1 | `validation_brainstorm` | 2 | BLOCK | user |
+| 5 ↔ 6 | `implement_review` | 3 | BLOCK | user |
+
+## Next
+MD
+  cat > "$SHARED/bin/devflow-ctl" <<'SH'
+iterate_default_max() {
+  case "$1" in
+    implement_review|implement_debug) echo 3 ;;
+    plan_revision|validation_brainstorm) echo 2 ;;
+    *) echo 3 ;;
+  esac
+}
+case "$CMD" in
+  iterate) ;;
+esac
+SH
+  chmod +x "$SHARED/bin/devflow-ctl"
+  printf '# Feature\n\nVerify as standalone-execution.md → §8 defines.\n' > "$FIXTURE/.agents/skills/devflow-feature/SKILL.md"
 }
 
 # A checklist with three items, a dispatch file whose two dimensions own them,
@@ -1039,4 +1077,29 @@ MD
   mk_skill devflow '### Step 2 — Phase 2: Validation Gate' 'Dispatch per `devflow/validation-gate.md`.' '### Step 3 — Phase 3'
   run_section_24
   [[ "$output" == *"Step 2 does not hand the synthesis to the Synthesizer"* ]]
+}
+
+@test "§25: one source for loop limits and verifier thresholds passes" {
+  mk_limits
+  run_section_25
+  [[ "$output" == *"[OK]"* ]]
+  [[ "$output" != *"ERROR"* ]]
+}
+
+@test "§25: an iteration count in lifecycle.md, or a table that disagrees with the CLI, is an ERROR" {
+  mk_limits
+  echo '- Maximum **3 iteration loops** per phase.' >> "$FIXTURE/.agents/skills/devflow/lifecycle.md"
+  run_section_25
+  [[ "$output" == *"lifecycle.md — states an iteration count"* ]]
+  mk_limits
+  sed -i 's/| `validation_brainstorm` | 2 |/| `validation_brainstorm` | 3 |/' "$FIXTURE/.agents/skills/devflow/SKILL.md"
+  run_section_25
+  [[ "$output" == *"gives 'validation_brainstorm' 3 loops; devflow-ctl iterate allows 2"* ]]
+}
+
+@test "§25: a standalone agent with its own verifier threshold is an ERROR" {
+  mk_limits
+  echo '**If `subagents: yes` in `context.md` AND the plan is non-trivial (2+ tasks):**' >> "$FIXTURE/.agents/skills/devflow-feature/SKILL.md"
+  run_section_25
+  [[ "$output" == *"devflow-feature/SKILL.md — sets its own verifier threshold"* ]]
 }

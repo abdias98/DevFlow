@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### 🐛 Fixed
+
+- **Standalone agents take their verifier threshold from one place (F158, Wave 28).** `devflow-feature` dispatched the verifier at "2+ tasks", `devflow-refactor` at "3+ files", and `standalone-execution.md §8` at "3+ tasks" by rigor. Both agents' self-reviews were also fixed 5-point lists, while §8 asks for every standard whose domain the change applies to. Both now defer to §8 and keep only what is theirs: the refactoring's behavior-preservation check. `devflow-feature`, `devflow-refactor` and `devflow-bug-fix` now classify the rigor level that §8 depends on. They never set it before.
+- **✏️ Revise returns the Validation Gate to `pending` (F159, Wave 28).** The gate stayed `blocked` while the Brainstormer revised, and the next pass was logged as `blocked → blocked`. The Orchestrator now sets it back to `pending`. `devflow-ctl` allows `pending` only from `blocked`, so a resolved gate cannot be reopened that way.
+- **One source for loop limits (F160, Wave 28).** `lifecycle.md` said "3 iteration loops per phase", but the CLI caps `plan_revision` and `validation_brainstorm` at 2. It now refers to the Orchestrator's Iteration Tracking table, which names each loop. Validator §25 keeps that table equal to `devflow-ctl iterate`'s defaults, keeps iteration counts out of `lifecycle.md`, and keeps verifier thresholds out of standalone skills.
+- **`init --mode lifecycle` writes the Completed Phases list (F161, Wave 28).** The Orchestrator checks `[x] Phase N` lines after each phase, but nothing created them.
+
+---
+
 ## [4.26.0] — 2026-12-05
 
 > **The validation release.** The Validation Gate used to run in the Orchestrator's own context. That context had just held the Brainstormer conversation, and it read every standard there — or, as a measured cycle showed, read none of them and cited five. The gate is now split into fresh-context dimensions (Security, Architecture, a blind Requirements check, and the domain groups the request triggers). A Synthesizer writes the report outside the main thread, and `devflow-ctl` refuses to open the gate unless the report backs it: one verdict line, never BLOCKED, and a Coverage section saying what was actually loaded and scanned. The standalone feature, bug-fix and refactor agents now record their Critical Friend check in the same way. Eval task 011 and `devflow-eval tokens` measure the gate's effect and its cost.

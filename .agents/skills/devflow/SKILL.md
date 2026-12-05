@@ -158,7 +158,7 @@ You are the Orchestrator. You do NOT write code, specs, plans, or reviews. You m
      | `validation_block` | The Validation Gate found BLOCK issues. How to proceed? | options: ✅ Accept risks & continue, ✏️ Revise requirements, ❌ Cancel cycle |
      
      - **✅ Accept risks** → run `devflow-ctl gate set validation accepted-risks --slug {slug}` (only valid from `blocked` — the CLI enforces this). Record user's acceptance in `context.md` under `## Accepted Risks` (with timestamp, risk description and rationale). Also append the accepted risk to the archived report at `docs/devflow/validations/YYYY-MM-DD-{slug}-validation.md`. Proceed to Step 3.
-     - **✏️ Revise** → apply the correction test to the user's reason ([framework-memory.md](<{{SKILLS_DIR}}/shared/framework-memory.md>) → Corrections; owner: the Brainstormer). Run `devflow-ctl iterate validation_brainstorm --slug {slug}` (exit 1 = limit reached, escalate instead), then route back to Step 1 (Brainstormer). The next pass of this step re-runs only the dimensions [validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>) → Re-validation names.
+     - **✏️ Revise** → apply the correction test to the user's reason ([framework-memory.md](<{{SKILLS_DIR}}/shared/framework-memory.md>) → Corrections; owner: the Brainstormer). Run `devflow-ctl iterate validation_brainstorm --slug {slug}` (exit 1 = limit reached, escalate instead), then `devflow-ctl gate set validation pending --slug {slug}` — the gate awaits the next pass, it is no longer the pass the user just revised — and route back to Step 1 (Brainstormer). The next pass of this step re-runs only the dimensions [validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>) → Re-validation names.
      - **❌ Cancel** → stop cycle, release lock.
      - **CI mode:** BLOCK findings are NOT auto-accepted. Fail the pipeline immediately with exit code 1 and print the BLOCK findings to stdout.
 
@@ -327,12 +327,14 @@ This phase is ONLY executed when tests fail or a specific bug is identified.
 
 The Orchestrator enforces the iteration limit through `devflow-ctl iterate {loop}` — the CLI increments the counter in the frontmatter and **exits 1 when the limit is exceeded**, at which point you MUST escalate instead of looping. Loop names: `validation_brainstorm`, `implement_review`, `implement_debug`, `plan_revision`.
 
-| Phase Loop | Max Loops | Loop Trigger | Escalation After |
-|-----------|:---------:|--------------|------------------|
-| 2 → 1 (Validation → Brainstormer) | 2 | BLOCK findings unresolved | Route to user with triage |
-| 5 ↔ 6 (Implementer ↔ Reviewer) | 3 | BLOCK findings (either direction) | Route to user with structured triage |
-| 5 ↔ 7 (Implementer ↔ Debugger) | 3 | Test still failing after fix | Route to user with 5-option triage |
-| 4 revision (Planner) | 2 | User requests changes | Escalate to user |
+| Phase Loop | Loop | Max Loops | Loop Trigger | Escalation After |
+|-----------|------|:---------:|--------------|------------------|
+| 2 → 1 (Validation → Brainstormer) | `validation_brainstorm` | 2 | BLOCK findings unresolved | Route to user with triage |
+| 5 ↔ 6 (Implementer ↔ Reviewer) | `implement_review` | 3 | BLOCK findings (either direction) | Route to user with structured triage |
+| 5 ↔ 7 (Implementer ↔ Debugger) | `implement_debug` | 3 | Test still failing after fix | Route to user with 5-option triage |
+| 4 revision (Planner) | `plan_revision` | 2 | User requests changes | Escalate to user |
+
+The Max Loops column is the CLI's default (`DEVFLOW_MAX_ITERATIONS` overrides it); validator §25 keeps the two equal.
 
 > **Note on Phase numbering:** The sequence is fully sequential — 1 → 2 → 3 → 4 → Confirmation Gate → 5 → 6 → 7 → 8 — with no gaps. (Phases: 1 Brainstormer, 2 Validation Gate, 3 Architect, 4 Planner, 5 Implementer, 6 Reviewer, 7 Debugger, 8 Finalizer. The Confirmation Gate sits between Phase 4 and Phase 5 and is a gate, not a numbered phase.)
 

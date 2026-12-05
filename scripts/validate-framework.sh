@@ -1475,6 +1475,54 @@ else
   warn "devflow/validation-gate.md or shared/artifact-checklist.md not found — skipping Validation Gate dispatch check (run from the repo root)"
 fi
 
+# ── 25. One source for loop limits and verification thresholds ──────────────
+header "25. One source for loop limits and verification thresholds"
+# F158, F160. A limit written in two places drifts: lifecycle.md said 3
+# iterations per phase while the CLI capped two loops at 2, and two standalone
+# agents defined their own verifier threshold against standalone-execution.md
+# §8.
+#   25.1 lifecycle.md states no iteration count;
+#   25.2 every loop row of the Orchestrator's Iteration Tracking table carries
+#        the CLI's default limit for that loop (iterate_default_max);
+#   25.3 no standalone SKILL.md sets its own verifier threshold
+#        ("subagents: yes … AND …"); §8 owns it.
+
+LL_LIFECYCLE="$SKILLS_DIR/devflow/lifecycle.md"
+LL_ORCH="$SKILLS_DIR/devflow/SKILL.md"
+LL_CTL="$SKILLS_DIR/shared/bin/devflow-ctl"
+LL_ERRORS_BEFORE=$ERRORS
+
+if [[ -f "$LL_LIFECYCLE" ]] && grep -qiE 'maximum \**[0-9]+\**|[0-9]+ iteration loops' "$LL_LIFECYCLE"; then
+  fail "devflow/lifecycle.md — states an iteration count; reference SKILL.md → Iteration Tracking instead (F160)"
+fi
+
+if [[ -f "$LL_ORCH" && -f "$LL_CTL" ]]; then
+  ll_rows="$(awk '/^## Iteration Tracking/{f=1;next} f&&/^## /{exit} f' "$LL_ORCH" | grep -E '^\| .* \| `[a-z_]+` \|' || true)"
+  [[ -n "$ll_rows" ]] || fail "devflow/SKILL.md — Iteration Tracking has no rows with a \`loop\` column (F160)"
+  ll_defaults="$(awk '/^iterate_default_max\(\)/{f=1;next} f&&/^}/{exit} f' "$LL_CTL")"
+  while IFS= read -r row; do
+    [[ -n "$row" ]] || continue
+    loop="$(sed -nE 's/.*\| `([a-z_]+)` \|.*/\1/p' <<< "$row")"
+    max="$(awk -F'|' '{gsub(/ /,"",$4); print $4}' <<< "$row")"
+    cli="$(LC_ALL=C awk -v l="$loop" '{ line=$0; sub(/^[ \t]*/, "", line); n=split(line, a, ")"); split(a[1], names, "|"); for (i in names) if (names[i]==l) { if (match(line, /echo [0-9]+/)) print substr(line, RSTART+5, RLENGTH-5) } }' <<< "$ll_defaults")"
+    if [[ -z "$cli" ]]; then
+      cli="$(LC_ALL=C awk '/^[ \t]*\*\)/ { if (match($0, /echo [0-9]+/)) print substr($0, RSTART+5, RLENGTH-5) }' <<< "$ll_defaults")"
+    fi
+    if [[ "$max" != "$cli" ]]; then
+      fail "devflow/SKILL.md — Iteration Tracking gives '$loop' $max loops; devflow-ctl iterate allows $cli (F160)"
+    fi
+  done <<< "$ll_rows"
+fi
+
+for f in "$SKILLS_DIR"/devflow-*/SKILL.md; do
+  [[ -f "$f" ]] || continue
+  if grep -qE 'subagents: yes`?[^|]*\bAND\b' "$f"; then
+    fail "$(basename "$(dirname "$f")")/SKILL.md — sets its own verifier threshold; reference standalone-execution.md → §8 (F158)"
+  fi
+done
+
+[[ $ERRORS -eq $LL_ERRORS_BEFORE ]] && green "Loop limits live in the CLI and the Orchestrator's table only, and every standalone agent takes its verifier threshold from standalone-execution.md §8"
+
 # ── Summary ──────────────────────────────────────────────────────────────────
 echo ""
 echo "════════════════════════════════════════"
