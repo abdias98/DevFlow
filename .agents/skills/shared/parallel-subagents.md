@@ -91,6 +91,7 @@ For **exploration** subagents (Architect's codebase scan), context freshness is 
 | **Orchestrator** (Phase 2 — Validation Gate) | Parallel challenge of the request, none of it seeing the Brainstormer conversation ([validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>)) | Security & Safety, Architecture & Design, Requirements Consistency (blind), Domain groups (conditional); then the Synthesizer, which writes the report (delegated synthesis) |
 | **Architect** (Phase 3) | Parallel codebase exploration | Structure, Dependencies, Test patterns, Reference implementations |
 | **Implementer** (Phase 5) | Parallel independent tasks | Tasks with no inter-task dependency |
+| **Feature Agent** (Step 1.5 — Critical Friend) | Fresh-context challenge of the request, packed into at most 2 subagents ([validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>) → Packed Mode) | The Validation Gate's dimensions, up to 5 standards per subagent, V3 first |
 | **Reviewer** (Phase 6) | Parallel multi-dimension review | Security, Performance, Architecture & Design + plan compliance, Correctness & Behavior (blind pass, then contrast), Domain groups (conditional) |
 | **Reverse Agent** (standalone) | Parallel reverse-engineering | Architecture, Dependencies, API endpoints |
 | **Performance Agent** (standalone) | Parallel bottleneck analysis | Profiling, N+1 detection, Memory leak inspection |

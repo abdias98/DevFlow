@@ -1390,7 +1390,11 @@ header "24. Validation Gate dispatch contract"
 #   24.6 the report is written by a Synthesizer subagent whose row keeps the
 #        conversation and the source code out, and Step 2 hands synthesis to it
 #        — the findings and the report stay out of the Orchestrator's context,
-#        which every later phase re-reads (F154).
+#        which every later phase re-reads (F154);
+#   24.7 every caller in The Request Artifact declares its mode, `full` or
+#        `packed`; a `packed` caller needs the Packed Mode section with its
+#        caps (5 standards per subagent, never more than 2 subagents), and the
+#        Feature Agent's Step 1.5 must dispatch through it (F157).
 
 VG_FILE="$SKILLS_DIR/devflow/validation-gate.md"
 VG_CHECKLIST="$SKILLS_DIR/shared/artifact-checklist.md"
@@ -1470,7 +1474,30 @@ if [[ -f "$VG_FILE" && -f "$VG_CHECKLIST" ]]; then
       || fail "devflow/SKILL.md — Step 2 does not hand the synthesis to the Synthesizer (devflow/validation-gate.md → Synthesis; F154)"
   fi
 
-  [[ $ERRORS -eq $VG_ERRORS_BEFORE ]] && green "Every Validation Gate dimension loads ≤ $VG_MAX_STANDARDS standards, reads neither the conversation nor source code, names the request artifact abstractly, every checklist item has exactly one owner, and a Synthesizer writes the report"
+  # 24.7
+  vg_callers="$(awk '/^## The Request Artifact/{f=1;next} f&&/^## /{exit} f&&/^\| [^|-]/' "$VG_FILE" | grep -v '^| Caller |' || true)"
+  while IFS= read -r row; do
+    [[ -n "$row" ]] || continue
+    grep -qE '\| `(full|packed)`' <<< "$row" \
+      || fail "devflow/validation-gate.md — caller '$(awk -F'|' '{gsub(/^ +| +$/,"",$2); print $2}' <<< "$row")' does not declare its mode (\`full\` or \`packed\`) (F157)"
+  done <<< "$vg_callers"
+  if grep -q '| `packed`' <<< "$vg_callers"; then
+    vg_packed="$(awk '/^## Packed Mode/{f=1;next} f&&/^## /{exit} f' "$VG_FILE")"
+    if [[ -z "$vg_packed" ]]; then
+      fail "devflow/validation-gate.md — a caller uses \`packed\` but there is no '## Packed Mode' section (F157)"
+    else
+      grep -q '5 standards each' <<< "$vg_packed" \
+        || fail "devflow/validation-gate.md — Packed Mode does not cap subagents at '5 standards each' (F157)"
+      grep -q 'Never more than 2' <<< "$vg_packed" \
+        || fail "devflow/validation-gate.md — Packed Mode does not cap the dispatch at 'Never more than 2' subagents (F157)"
+    fi
+    vg_feature="$SKILLS_DIR/devflow-feature/SKILL.md"
+    if [[ -f "$vg_feature" ]] && ! awk '/^### Step 1\.5 /{f=1;print;next} f&&/^### /{exit} f' "$vg_feature" | grep -q 'validation-gate\.md'; then
+      fail "devflow-feature/SKILL.md — Step 1.5 does not dispatch through devflow/validation-gate.md → Packed Mode (F157)"
+    fi
+  fi
+
+  [[ $ERRORS -eq $VG_ERRORS_BEFORE ]] && green "Every Validation Gate dimension loads ≤ $VG_MAX_STANDARDS standards, reads neither the conversation nor source code, names the request artifact abstractly, every checklist item has exactly one owner, a Synthesizer writes the report, and every caller declares its mode"
 else
   warn "devflow/validation-gate.md or shared/artifact-checklist.md not found — skipping Validation Gate dispatch check (run from the repo root)"
 fi

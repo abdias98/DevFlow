@@ -769,7 +769,7 @@ setup_scan() { SCANDIR="$BATS_TEST_TMPDIR/scan"; mkdir -p "$SCANDIR"; }
 
 @test "artifacts check: feature — a complete report passes" {
   local f="$BATS_TEST_TMPDIR/r.md"
-  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
+  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|-----------|--------|:----:|----------|\n| 1 | Order is created | test — POST /orders returns 201 with {id} | ✅ | orders.test.ts |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Mode:** parallel — 1 subagent(s)\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check feature "$f"
   [ "$status" -eq 0 ]
 }
@@ -865,11 +865,11 @@ ctx() { # ctx <dod bullet lines...> — a context.md with a DoD section, then an
 
 @test "artifacts check feature: the DoD table needs a Verify column, filled on every row" {
   local f="$BATS_TEST_TMPDIR/r.md"
-  printf '## Summary\n## Definition of Done\n| # | Criterion | Met? | Evidence |\n|---|---|---|---|\n| 1 | Order created | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
+  printf '## Summary\n## Definition of Done\n| # | Criterion | Met? | Evidence |\n|---|---|---|---|\n| 1 | Order created | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Mode:** parallel — 1 subagent(s)\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check feature "$f"
   [ "$status" -eq 1 ]
   [[ "$output" == *"has no 'Verify' column"* ]]
-  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Order created | test — 201 | ✅ | t |\n| 2 | Fast enough |  | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
+  printf '## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Order created | test — 201 | ✅ | t |\n| 2 | Fast enough |  | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n## Critical Friend\n- **Mode:** parallel — 1 subagent(s)\n- **Standards loaded:** security.md (always), design-principles.md (always)\n- **Findings:** none\n' > "$f"
   run "$CTL" artifacts check feature "$f"
   [ "$status" -eq 1 ]
   [[ "$output" == *"(Fast enough)"* ]]
@@ -893,8 +893,93 @@ ctx() { # ctx <dod bullet lines...> — a context.md with a DoD section, then an
   run "$CTL" artifacts check feature "$f"
   [ "$status" -eq 1 ]
   [[ "$output" == *"design-principles.md"* ]]
-  printf "$head"'## Critical Friend\n- **Standards loaded:** security.md, design-principles.md, rest-api.md\n' > "$f"
+  printf "$head"'## Critical Friend\n- **Mode:** parallel — 1 subagent(s)\n- **Standards loaded:** security.md, design-principles.md, rest-api.md\n' > "$f"
   run "$CTL" artifacts check feature "$f"
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check feature: Critical Friend must say how it ran; sequential says no fresh context (F155, F156)" {
+  local f="$BATS_TEST_TMPDIR/r.md" head='## Summary\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Order created | test — 201 | ✅ | t |\n## Files Changed\n## Tasks Completed\n## Tests\n## Self-Review\n'
+  printf "$head"'## Critical Friend\n- **Standards loaded:** security.md, design-principles.md\n' > "$f"
+  run "$CTL" artifacts check feature "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"'**Mode:** parallel|sequential'"* ]]
+  printf "$head"'## Critical Friend\n- **Mode:** sequential\n- **Standards loaded:** security.md, design-principles.md\n' > "$f"
+  run "$CTL" artifacts check feature "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no fresh context"* ]]
+  printf "$head"'## Critical Friend\n- **Mode:** sequential — no fresh context\n- **Standards loaded:** security.md, design-principles.md\n' > "$f"
+  run "$CTL" artifacts check feature "$f"
+  [ "$status" -eq 0 ]
+  # bug-fix and refactor do not dispatch their Critical Friend: no Mode line needed
+  printf '## Bug Report\n## Root Cause\n## Reproduction Test\n## Fix Applied\n## Verification\n## Definition of Done\n| # | Criterion | Verify | Met? | Evidence |\n|---|---|---|---|---|\n| 1 | Order created | test — 201 | ✅ | t |\n## Critical Friend\n- **Standards loaded:** security.md, design-principles.md\n' > "$f"
+  run "$CTL" artifacts check bugfix "$f"
+  [ "$status" -eq 0 ]
+}
+
+cf_findings() { # cf_findings <slug> <n> <count line> — one Critical Friend findings file
+  local d="$DEVFLOW_SESSION_ROOT/$1/critical-friend"
+  mkdir -p "$d"
+  printf '%s\n- WARN — Security Risks — x → security.md §2\n' "$3" > "$d/$2.md"
+}
+
+@test "gate: a feature session declares critical_friend; a lifecycle session does not (F162)" {
+  "$CTL" init --mode feature --slug f >/dev/null
+  run "$CTL" gate check critical_friend --slug f
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"CLOSED (state: pending)"* ]]
+  run "$CTL" status --slug f
+  [[ "$output" == *"critical_friend: pending"* ]]
+  "$CTL" init --mode lifecycle --slug l >/dev/null
+  run "$CTL" gate check critical_friend --slug l
+  [[ "$output" == *"not declared"* ]]
+}
+
+@test "gate: critical_friend passed needs findings files with no BLOCK, read from one count line (F162)" {
+  "$CTL" init --mode feature --slug f >/dev/null
+  run "$CTL" gate set critical_friend passed --slug f
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no findings files"* ]]
+  cf_findings f 1 '**Count:** 1 BLOCK, 0 WARN, 0 INFO'
+  run "$CTL" gate set critical_friend passed --slug f
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"reports 1 BLOCK"* ]]
+  grep -q 'gate-refused' "$DEVFLOW_HOME/memory/friction.log"
+  cf_findings f 1 'no count line here — 0 BLOCK'
+  run "$CTL" gate set critical_friend passed --slug f
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"0 count lines"* ]]
+  cf_findings f 1 '**Count:** 0 BLOCK, 1 WARN, 0 INFO'
+  cf_findings f 2 '**Count:** 0 BLOCK, 0 WARN, 2 INFO'
+  run "$CTL" gate set critical_friend passed --slug f
+  [ "$status" -eq 0 ]
+  # a file archived from an earlier pass does not count
+  cf_findings f 1-pass1 '**Count:** 3 BLOCK, 0 WARN, 0 INFO'
+  "$CTL" gate set critical_friend blocked --slug f >/dev/null
+  "$CTL" gate set critical_friend pending --slug f >/dev/null
+  run "$CTL" gate set critical_friend passed --slug f
+  [ "$status" -eq 0 ]
+}
+
+@test "gate: plan_approval waits for the critical_friend gate (F162)" {
+  "$CTL" init --mode feature --slug f >/dev/null
+  run "$CTL" gate set plan_approval approved --slug f
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"critical_friend gate is 'pending'"* ]]
+  "$CTL" gate set critical_friend blocked --slug f >/dev/null
+  run "$CTL" gate set plan_approval approved --slug f
+  [ "$status" -eq 1 ]
+  run "$CTL" gate set critical_friend pending --slug f
+  [ "$status" -eq 0 ]
+  "$CTL" gate set critical_friend blocked --slug f >/dev/null
+  "$CTL" gate set critical_friend accepted-risks --slug f >/dev/null
+  run "$CTL" gate set plan_approval approved --slug f
+  [ "$status" -eq 0 ]
+  run "$CTL" gate set critical_friend pending --slug f
+  [ "$status" -eq 2 ]
+  # sessions without the gate approve as before
+  "$CTL" init --mode refactor --slug r >/dev/null
+  run "$CTL" gate set plan_approval approved --slug r
   [ "$status" -eq 0 ]
 }
 

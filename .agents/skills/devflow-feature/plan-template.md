@@ -10,6 +10,8 @@ Save to `docs/devflow/features/YYYY-MM-DD-{slug}-feature-plan.md`:
 **Date:** YYYY-MM-DD
 **Agent:** DevFlow Feature Agent ⚡
 **Stack:** {Language} · {Framework} · {Test Runner}
+**Rigor:** {light | standard | deep | maximum} — {one-line reason} ([standalone-execution.md](<{{SKILLS_DIR}}/shared/standalone-execution.md>) → Step 0, item 7)
+**Critical Friend:** {passed | accepted-risks — the accepted BLOCKs, one line each}
 
 ### Plan Digest
 

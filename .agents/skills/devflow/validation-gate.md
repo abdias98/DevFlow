@@ -14,11 +14,12 @@ What makes a finding valid and how severe it is are defined once, in [rules.md �
 
 ## The Request Artifact
 
-Each dimension judges one **request artifact**: the written statement of what is being asked. The dimensions name it only in the abstract, so another caller can reuse them with its own artifact.
+Each dimension judges one **request artifact**: the written statement of what is being asked. The dimensions name it only in the abstract, so each caller can reuse them with its own artifact and in the mode its budget allows.
 
-| Caller | Request artifact |
-|--------|------------------|
-| Validation Gate (Phase 2) | `docs/devflow/session/{slug}/context.md` — the Brainstormer's output. The gate writes nothing into it until the gate is resolved ([SKILL.md](<{{SKILLS_DIR}}/devflow/SKILL.md>) → Step 2), so a re-validation reads the revised request, not the previous pass's findings |
+| Caller | Request artifact | Mode |
+|--------|------------------|------|
+| Validation Gate (Phase 2) | `docs/devflow/session/{slug}/context.md` — the Brainstormer's output. The gate writes nothing into it until the gate is resolved ([SKILL.md](<{{SKILLS_DIR}}/devflow/SKILL.md>) → Step 2), so a re-validation reads the revised request, not the previous pass's findings | `full` — *Dispatch* below |
+| Critical Friend of `devflow-feature` (Step 1.5) | `docs/devflow/session/{slug}/context.md` of the standalone session — the Understanding Summary | `packed` — *Packed Mode* below |
 
 The request artifact never holds a secret: the Brainstormer replaces any key, token or password from the request with `[secret removed]`. That it was pasted is still a finding (V1), but a scanner will not see it — `devflow-ctl scan secrets` only reads files.
 
@@ -128,6 +129,22 @@ The others are carried over: their findings files stay as they are, and a re-run
 
 ---
 
+## Packed Mode
+
+A standalone feature costs a fraction of a full cycle (a median of 62 calls after the session opens, against 100+), so the full mode — one subagent per dimension plus a Synthesizer — would cost more than the session can carry. The packed mode keeps what makes the gate worth having (fresh context, standards actually read, a deterministic gate) in one or two subagents.
+
+1. **Standards — chosen by the dimensions' own triggers, judged from the request artifact alone.** V1: `security.md` always, `error-handling.md` if the request performs anything that can fail. V2: `design-principles.md` and `solid.md` always; `clean-architecture.md` and `project-design.md` only when the request adds a module, a layer or a new place for code. V4: each group's standards on its trigger, each only on its own signal (*Dimensions* above). Two rules that widen the full mode do **not** apply here: the *Apply when* table of [critical-friend.md](<{{SKILLS_DIR}}/shared/critical-friend.md>) → Check 1, and "when unsure whether a domain applies, load it" ([standards-loading.md](<{{SKILLS_DIR}}/shared/standards-loading.md>), rule 4). A signal the request does not state is not present. Measured: together they selected 13 standards for one endpoint with one external call.
+2. **Packing and cap.** Fill subagents in order — V1, V2, V4a, V4c, V4b, V4d — up to **5 standards each**, never splitting one dimension's standards across two subagents. One subagent is the usual case, two when 6–10 standards apply. **Never more than 2.** Past 10, the standards later in that order are not loaded: the report lists each as `{standard}.md — not loaded: packed cap`, so the gap is visible and the Reviewer still applies it. The cap is not the Complexity Gate, which is counted in files.
+3. **V3 goes first, in the first subagent.** It loads no standard, so it rides in the first subagent and does its reading of the request artifact **before opening any standard**, as in the sequential fallback. The reading stays blind without paying for one more subagent.
+4. **Before dispatching.** Steps 1–3 of *Dispatch → Before dispatching* apply as written: run `scan all`, Load Memory once (the agent's later steps reuse what it returned) and collect the environment facts. The request artifact carries no secret: the Understanding Summary writes any key, token or password from the request as `[secret removed]`.
+5. **Brief.** As in *The brief* above, with the dimensions it carries listed by name. The Critical Friend's Check 4 (Scope & Complexity) is not in it: it needs the target area, which is code, and the agent runs it itself.
+6. **Output.** Each subagent writes `docs/devflow/session/{slug}/critical-friend/{n}.md` — first line `**Count:** {B} BLOCK, {W} WARN, {I} INFO`, then at most 8 findings of at most 2 lines, the standards it loaded in full and its Open Questions — and returns at most 10 lines: the count line, one line naming the standards it loaded in full, each BLOCK and WARN on one line starting with `BLOCK` or `WARN`, and the path. Nothing else. **No Synthesizer:** for one or two subagents it would cost more than it saves. The agent writes its report's `## Critical Friend` section from the returned lines and never opens the files.
+7. **Gate.** `devflow-ctl gate set critical_friend passed` reads the count lines and refuses while any file reports a BLOCK. `accepted-risks` is reached only from `blocked`. Accepting a risk never authorizes what a standard forbids during implementation — a pasted key is still read from the environment (`security.md §3`). `plan_approval` cannot be approved until the gate is open.
+8. **Re-run after ✏️ Revise.** Set the gate back to `pending`, copy each findings file to `{n}-pass{N}.md` (the gate reads only the current `{n}.md`), and re-run every subagent that reported a BLOCK or whose dimensions' signals appear in the user's revision. Its brief adds the user's revision text. The others keep their file. A subagent is re-run whole, with every dimension it carries.
+9. **Sequential fallback.** With `subagents` `no` or `unknown`, run the same briefs in the agent's own context, V3 first, writing the same files. The report says `Mode: sequential — no fresh context`.
+
+---
+
 ## Cost Controls
 
 | Control | Rule |
@@ -140,4 +157,5 @@ The others are carried over: their findings files stay as they are, and a re-run
 | Conditional domains | A V4 group runs only on its trigger |
 | Partial re-validation | See *Re-validation after ✏️ Revise*: a WARN alone does not re-run a dimension |
 | Memory loaded once | The Orchestrator queries the framework memory and hands each dimension its entries |
+| Packed mode for small callers | The Critical Friend of `devflow-feature` runs in 1–2 subagents with no Synthesizer (*Packed Mode*) |
 | No inline path by size | There is none on purpose: with the start of each subagent shared in the prompt cache, running inline is the costlier path in any cycle beyond a few calls |

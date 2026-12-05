@@ -71,6 +71,9 @@
 # Gates:    validation (pending|passed|blocked|accepted-risks) — 'passed' needs the
 #           session's validation-report.md with a CLEAR or WARNINGS verdict line
 #           and returns to 'pending' only from 'blocked' (✏️ Revise)
+#           critical_friend (feature sessions; same values and transitions) —
+#           'passed' needs critical-friend/*.md with no BLOCK; plan_approval
+#           'approved' needs it passed or accepted-risks
 #           confirmation, plan_approval (pending|approved|rejected)
 # Loops:    implement_review, implement_debug (max 3); plan_revision,
 #           validation_brainstorm (max 2). DEVFLOW_MAX_ITERATIONS overrides all.
@@ -333,6 +336,9 @@ cmd_init() {
       echo "  validation: pending"
       echo "  confirmation: pending"
     else
+      # F162: the Feature Agent's Critical Friend has its own gate, which
+      # plan_approval checks — a BLOCK left unresolved closes the plan.
+      [[ "$mode" == "feature" ]] && echo "  critical_friend: pending"
       echo "  plan_approval: pending"
     fi
     if [[ ${#scope_globs[@]} -gt 0 ]]; then
@@ -390,7 +396,7 @@ cmd_status() {
   echo "Rigor:     $(fm_get rigor)"
   echo "Lock:      $(fm_get locked_by) (since $(fm_get locked_since))"
   echo "Gates:"
-  for g in validation confirmation plan_approval; do
+  for g in validation critical_friend confirmation plan_approval; do
     local v; v="$(fm_get "gates.$g")"
     [[ -n "$v" ]] && echo "  $g: $v"
   done
@@ -420,7 +426,7 @@ cmd_phase() {
 
 gate_allowed_values() {
   case "$1" in
-    validation)                 echo "pending passed blocked accepted-risks" ;;
+    validation|critical_friend) echo "pending passed blocked accepted-risks" ;;
     confirmation|plan_approval) echo "pending approved rejected" ;;
     *) return 1 ;;
   esac
@@ -455,6 +461,37 @@ _validation_verdict() { # <report>
   ' "$1"
 }
 
+# The Critical Friend's findings files (F162): each holds one canonical count
+# line, `**Count:** {B} BLOCK, {W} WARN, {I} INFO`. 'passed' needs at least one
+# file, exactly one count line in each, and no BLOCK. Only that line is read;
+# files archived from an earlier pass ({n}-pass{N}.md) are skipped.
+_critical_friend_check_findings() { # <dir>
+  local dir="$1" f n b found=0
+  FRICTION_EVENT="gate-refused"
+  for f in "$dir"/*.md; do
+    [[ -f "$f" ]] || continue
+    # An earlier pass archived after ✏️ Revise ({n}-pass{N}.md) is history,
+    # not the current state of the request.
+    [[ "$(basename "$f")" == *-pass[0-9]*.md ]] && continue
+    found=1
+    n="$(LC_ALL=C grep -cE '^\*\*Count:\*\* [0-9]+ BLOCK' "$f" || true)"
+    if [[ "$n" != "1" ]]; then
+      FRICTION_DETAIL="critical_friend:passed:no-count"
+      fail "cannot set critical_friend 'passed': $f has $n count lines — it needs exactly one '**Count:** {B} BLOCK, {W} WARN, {I} INFO'"
+    fi
+    b="$(LC_ALL=C sed -nE 's/^\*\*Count:\*\* ([0-9]+) BLOCK.*/\1/p' "$f")"
+    if [[ "$b" != "0" ]]; then
+      FRICTION_DETAIL="critical_friend:passed:blocked"
+      fail "cannot set critical_friend 'passed': $f reports $b BLOCK — set 'blocked' and ask the user (accept risk, revise, cancel)"
+    fi
+  done
+  if [[ "$found" -eq 0 ]]; then
+    FRICTION_DETAIL="critical_friend:passed:no-findings"
+    fail "cannot set critical_friend 'passed': no findings files in $dir — dispatch the Critical Friend first (devflow/validation-gate.md → Packed Mode)"
+  fi
+  FRICTION_EVENT=""
+}
+
 _validation_gate_check_report() { # <report>
   local report="$1" verdict
   FRICTION_EVENT="gate-refused"
@@ -478,14 +515,14 @@ cmd_gate() {
   resolve_session
   local action="${1:-}" gate="${2:-}" value="${3:-}"
   [[ -n "$gate" ]] || die "usage: devflow-ctl gate check|set <gate> [value]"
-  gate_allowed_values "$gate" >/dev/null || die "unknown gate '$gate' (validation|confirmation|plan_approval)"
+  gate_allowed_values "$gate" >/dev/null || die "unknown gate '$gate' (validation|critical_friend|confirmation|plan_approval)"
   local current; current="$(fm_get "gates.$gate")"
 
   case "$action" in
     check)
       [[ -n "$current" ]] || fail "gate '$gate' is not declared for this session (mode: $(fm_get mode))"
       case "$gate:$current" in
-        validation:passed|validation:accepted-risks) ok "gate '$gate' is open ($current)" ;;
+        validation:passed|validation:accepted-risks|critical_friend:passed|critical_friend:accepted-risks) ok "gate '$gate' is open ($current)" ;;
         confirmation:approved|plan_approval:approved) ok "gate '$gate' is open ($current)" ;;
         *) FRICTION_EVENT="gate-closed"; FRICTION_DETAIL="$gate:$current"
            fail "gate '$gate' is CLOSED (state: $current) — do not proceed past this gate" ;;
@@ -496,18 +533,29 @@ cmd_gate() {
       local allowed; allowed="$(gate_allowed_values "$gate")"
       [[ " $allowed " == *" $value "* ]] || die "invalid value '$value' for gate '$gate' (allowed: $allowed)"
       # Transition invariants — illegal states are rejected no matter what the agent intends.
-      if [[ "$gate" == "validation" && "$value" == "accepted-risks" && "$current" != "blocked" ]]; then
-        die "validation can only move to 'accepted-risks' from 'blocked' (current: ${current:-unset}) — accepted-risks records a user decision over BLOCK findings"
+      if [[ ( "$gate" == "validation" || "$gate" == "critical_friend" ) && "$value" == "accepted-risks" && "$current" != "blocked" ]]; then
+        die "$gate can only move to 'accepted-risks' from 'blocked' (current: ${current:-unset}) — accepted-risks records a user decision over BLOCK findings"
       fi
       # F159: ✏️ Revise sends a blocked gate back to 'pending' for the next pass;
       # an open gate is never reopened that way — that would discard a decision.
-      if [[ "$gate" == "validation" && "$value" == "pending" && -n "$current" \
+      if [[ ( "$gate" == "validation" || "$gate" == "critical_friend" ) && "$value" == "pending" && -n "$current" \
             && "$current" != "pending" && "$current" != "blocked" ]]; then
-        die "validation can only return to 'pending' from 'blocked' (current: $current) — 'pending' marks a revision awaiting the next pass, not a way to reopen a resolved gate"
+        die "$gate can only return to 'pending' from 'blocked' (current: $current) — 'pending' marks a revision awaiting the next pass, not a way to reopen a resolved gate"
       fi
       # F143: 'passed' is a claim about the report, so the report must back it.
       if [[ "$gate" == "validation" && "$value" == "passed" ]]; then
         _validation_gate_check_report "$SESSION_ROOT/$SLUG/validation-report.md"
+      fi
+      # F162: the same for the Critical Friend's findings files.
+      if [[ "$gate" == "critical_friend" && "$value" == "passed" ]]; then
+        _critical_friend_check_findings "$SESSION_ROOT/$SLUG/critical-friend"
+      fi
+      if [[ "$gate" == "plan_approval" && "$value" == "approved" ]]; then
+        local cf_state; cf_state="$(fm_get gates.critical_friend)"
+        if [[ -n "$cf_state" && "$cf_state" != "passed" && "$cf_state" != "accepted-risks" ]]; then
+          FRICTION_EVENT="gate-refused"; FRICTION_DETAIL="plan_approval:approved:critical_friend-$cf_state"
+          fail "cannot approve the plan while the critical_friend gate is '$cf_state' — resolve the Critical Friend first (Step 1.5)"
+        fi
       fi
       if [[ "$gate" == "confirmation" && "$value" == "approved" ]]; then
         local val_state; val_state="$(fm_get gates.validation)"
@@ -1183,6 +1231,23 @@ _artifacts_check_validation() { # <report>
 # loaded (F152). Its section in the report names the standards loaded in full;
 # security.md and design-principles.md apply to every request
 # (shared/critical-friend.md → Check 1), so each is listed or explained.
+# F155/F156: the Feature Agent dispatches its Critical Friend (Packed Mode),
+# so its report says how — and a sequential run says what it gave up.
+_artifacts_check_critical_friend_mode() { # <report>
+  local report="$1" body mode
+  body="$(_artifacts_section_text "$report" "Critical Friend")"
+  mode="$(grep -iE '^[-*[:space:]]*\*\*Mode:?\*\*:?' <<< "$body" || true)"
+  if ! grep -qiE 'parallel|sequential' <<< "$mode"; then
+    fail "report '$report' — ## Critical Friend has no '**Mode:** parallel|sequential' line (devflow/validation-gate.md → Packed Mode)"
+    return 1
+  fi
+  if grep -qi 'sequential' <<< "$mode" && ! grep -qi 'no fresh context' <<< "$mode"; then
+    fail "report '$report' — a sequential Critical Friend must say 'Mode: sequential — no fresh context' (devflow/validation-gate.md → Packed Mode, rule 7)"
+    return 1
+  fi
+  return 0
+}
+
 _artifacts_check_critical_friend() { # <report>
   local report="$1" body loaded std
   body="$(_artifacts_section_text "$report" "Critical Friend")"
@@ -1384,7 +1449,8 @@ cmd_artifacts() {
   case "$type" in
     context)                 _artifacts_check_dod "$path" bullets ;;
     feature|bugfix|refactor) _artifacts_check_dod "$path" table
-                             _artifacts_check_critical_friend "$path" ;;
+                             _artifacts_check_critical_friend "$path"
+                             [[ "$type" == "feature" ]] && _artifacts_check_critical_friend_mode "$path" ;;
     validation)              _artifacts_check_validation "$path" ;;
   esac
   FRICTION_EVENT=""

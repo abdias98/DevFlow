@@ -56,6 +56,7 @@ Verify each criterion captured during understanding (Step 1). Mark **Met** only 
 
 ## Critical Friend
 
+- **Mode:** {parallel — {N} subagent(s) | sequential — no fresh context ({N} briefs)}
 - **Standards loaded:** security.md (always), design-principles.md (always), {standard}.md ({Apply when condition}), …
 - **Findings:** {BLOCK/WARN/INFO list from Step 1.5, or "None"}
 - **BLOCK decisions:** {accepted risk / revised approach with the user's reason, `assumption-risk` in CI/Autonomous, or "None"}

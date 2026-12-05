@@ -989,6 +989,14 @@ MD
   cat > "$FIXTURE/.agents/skills/devflow/validation-gate.md" <<'MD'
 # Validation Gate
 
+## The Request Artifact
+
+| Caller | Request artifact | Mode |
+|--------|------------------|------|
+| Validation Gate (Phase 2) | the session's request | `full` — Dispatch |
+
+## Dimensions
+
 | Dimension | Judges | Standards loaded | Reads | Does NOT read |
 |-----------|--------|------------------|-------|---------------|
 | **V1 — Security & Safety** | risks | [S](<{{SKILLS_DIR}}/shared/standards/security.md>) | The request artifact | Source code; the conversation with the user |
@@ -1102,4 +1110,24 @@ MD
   echo '**If `subagents: yes` in `context.md` AND the plan is non-trivial (2+ tasks):**' >> "$FIXTURE/.agents/skills/devflow-feature/SKILL.md"
   run_section_25
   [[ "$output" == *"devflow-feature/SKILL.md — sets its own verifier threshold"* ]]
+}
+
+@test "§24: a caller without a mode, or a packed caller without the Packed Mode contract, is an ERROR" {
+  local vg="$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  mk_vg_contract
+  sed -i 's/| `full` — Dispatch |/| Dispatch |/' "$vg"
+  run_section_24
+  [[ "$output" == *"caller 'Validation Gate (Phase 2)' does not declare its mode"* ]]
+  mk_vg_contract
+  sed -i '/^| Validation Gate (Phase 2) |/a | Critical Friend (Step 1.5) | the summary | `packed` — Packed Mode |' "$vg"
+  run_section_24
+  [[ "$output" == *"no '## Packed Mode' section"* ]]
+  printf '\n## Packed Mode\n\n2. Up to 5 standards each. Never more than 2.\n' >> "$vg"
+  mk_skill devflow-feature '### Step 1.5 — Critical Friend Check' 'Run the checks yourself.' '### Step 2 — Next'
+  run_section_24
+  [[ "$output" == *"Step 1.5 does not dispatch through devflow/validation-gate.md"* ]]
+  mk_skill devflow-feature '### Step 1.5 — Critical Friend Check' 'Dispatch per `devflow/validation-gate.md` → Packed Mode.' '### Step 2 — Next'
+  run_section_24
+  [[ "$output" == *"[OK]"* ]]
+  [[ "$output" != *"ERROR"* ]]
 }
