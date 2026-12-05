@@ -114,7 +114,7 @@ DevFlow/
 ### Validation Gate (Phase 2 — Handled by Orchestrator)
 - **Input:** Problem Statement from session memory + engineering standards
 - **Output:** Validation report at `docs/devflow/session/{slug}/validation-report.md`
-- **Actions (performed by Orchestrator directly):**
+- **Actions (dispatched by the Orchestrator as independent dimensions — V1 Security & Safety, V2 Architecture & Design, V3 Requirements Consistency, V4 Domain groups — none of which sees the Brainstormer conversation; see `.agents/skills/devflow/validation-gate.md`):**
   - **Challenge every assumption** — question feasibility, necessity, and correctness
   - **Scan against standards** — SOLID, Security, Clean Architecture, Performance, etc.
   - **Flag contradictions** — surface internal inconsistencies in requirements

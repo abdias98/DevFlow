@@ -60,7 +60,7 @@ A review subagent applies this table **only to the standards in its own dispatch
 
 | Agent | Application |
 |-------|-------------|
-| **Orchestrator** (Validation Gate) | Loads every standard the request's domain applies to before scanning for BLOCKs |
+| **Orchestrator** (Validation Gate) | Each gate dimension loads the full standards of its row whose condition the request meets ([validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>)); together they cover every standard the request's domain applies to |
 | **Critical Friend** (all standalone agents) | Check 1 loads every standard whose *Apply when* condition the request meets |
 | **Architect** | Loads the standards whose conditions the design meets, including Testing for the Test Architecture and the State & Interaction Matrix |
 | **Planner** | Loads the standards the design applies to, to write per-task constraints |

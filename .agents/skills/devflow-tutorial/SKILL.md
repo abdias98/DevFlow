@@ -38,7 +38,7 @@ Explain the Brainstormer: what it does, why it matters, what it outputs.
 
 ### Step 2 — Phase 2: Validation Gate + Phase 3: Architect (Architecture Design)
 Explain the Validation Gate first (the Orchestrator's challenge step — no skill of its own), then the Architect: exploration, AGENTS.md, spec document, key features.
-1. Explain what the Validation Gate checks (assumptions, standards, security baseline).
+1. Explain what the Validation Gate checks (assumptions, standards, security baseline) and how: independent dimensions — Security, Architecture, Requirements and the Domain groups the request triggers — that never see the Brainstormer conversation.
 2. Invoke `devflow-architect` for the demo feature.
 3. Show the spec document structure and key sections.
 4. **Wait for confirmation.**

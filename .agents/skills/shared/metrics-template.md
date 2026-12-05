@@ -43,6 +43,12 @@ Metrics are recorded per cycle and saved to `docs/devflow/metrics/YYYY-MM-DD-{sl
 | Implementer ↔ Debugger | 5 ↔ 7 | {N} | 3 |
 | Planner revision | 4 ↔ 4 | {N} | 2 |
 
+## Validation Gate Dispatch
+
+| Pass | Dimensions run | Carried | Mode |
+|:----:|----------------|---------|------|
+| {N} | {V1, V2, V3, V4a…} | {dimensions carried from the previous pass, or "—"} | {parallel / sequential} |
+
 ## Quality
 
 | Metric | Value |
@@ -146,6 +152,7 @@ Standalone agents (Feature, Bug-Fix, Refactor) record a **lightweight** metrics 
 ### Orchestrator (each phase completion)
 1. Record phase start/end timestamps in the Timing table.
 2. Increment iteration counters when loops occur.
+3. After each Validation Gate pass, add a row to Validation Gate Dispatch, copied from the report's Coverage.
 
 ### Finalizer (Step 3 — Collect Artifacts)
 1. Read the review document from `docs/devflow/reviews/` → count BLOCK/WARN/INFO, extract top categories.

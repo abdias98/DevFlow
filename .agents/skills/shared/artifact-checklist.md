@@ -15,7 +15,7 @@ Validated by: **Orchestrator** (before Step 3 — Architect)
 - [ ] **Alternatives Proposed** — better approaches suggested when applicable. If none, state "No better alternative identified — justification: {reason}"
 - [ ] **Recommendations** — Additional Recommendations section populated with out-of-scope improvements
 - [ ] **Verdict** — exactly one `**Verdict:** CLEAR|WARNINGS|BLOCKED` line; `gate set validation passed` reads it and refuses a BLOCKED verdict or a report without one
-- [ ] **Coverage** — `## Coverage` lists each standard loaded in full (`{standard}.md`; a Quick Card scan is not a load), `devflow-ctl scan all` ran or was skipped and why, and the execution mode. `devflow-ctl artifacts check validation` fails an empty Coverage or one without standards or the scan
+- [ ] **Coverage** — `## Coverage` lists each gate dimension as ran, skipped (the trigger it lacked) or carried from an earlier pass, the standards each loaded in full (`{standard}.md`; a Quick Card scan is not a load), `devflow-ctl scan all` ran or was skipped and why, and the mode (`parallel` / `sequential`) — [validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>) → Synthesis. `devflow-ctl artifacts check validation` fails an empty Coverage, or one without standards, the scan, or the Security, Architecture and Requirements dimensions
 - [ ] **Validation Report saved** — report at `docs/devflow/session/{slug}/validation-report.md`
 - [ ] **Validation Report archived** — copy saved to `docs/devflow/validations/YYYY-MM-DD-{slug}-validation.md` (persists beyond session cleanup)
 

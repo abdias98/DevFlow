@@ -86,6 +86,7 @@ For **exploration** subagents (Architect's codebase scan), context freshness is 
 
 | Agent | Application | Subtasks |
 |-------|-------------|----------|
+| **Orchestrator** (Phase 2 — Validation Gate) | Parallel challenge of the request, none of it seeing the Brainstormer conversation ([validation-gate.md](<{{SKILLS_DIR}}/devflow/validation-gate.md>)) | Security & Safety, Architecture & Design, Requirements Consistency (blind), Domain groups (conditional) |
 | **Architect** (Phase 3) | Parallel codebase exploration | Structure, Dependencies, Test patterns, Reference implementations |
 | **Implementer** (Phase 5) | Parallel independent tasks | Tasks with no inter-task dependency |
 | **Reviewer** (Phase 6) | Parallel multi-dimension review | Security, Performance, Architecture & Design + plan compliance, Correctness & Behavior (blind pass, then contrast), Domain groups (conditional) |

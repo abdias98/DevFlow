@@ -134,7 +134,8 @@ validation_report() { # validation_report <slug> <verdict line...> — a complet
     echo "## Security Risks"; echo "- None"
     echo "## Architecture Risks"; echo "- None"
     echo "## Alternatives Proposed"; echo "- No better alternative identified — justification: smallest change"
-    echo "## Coverage"; echo "- Standards loaded in full: security.md, design-principles.md"; echo "- devflow-ctl scan all: ran, clean"; echo "- Mode: inline"
+    echo "## Coverage"; echo "- V1 Security & Safety: ran — security.md, error-handling.md"; echo "- V2 Architecture & Design: ran — design-principles.md, solid.md"
+    echo "- V3 Requirements Consistency: ran — no standards"; echo "- V4: none triggered"; echo "- devflow-ctl scan all: ran, clean"; echo "- Mode: parallel"
   } > "$d/validation-report.md"
 }
 
@@ -198,7 +199,7 @@ validation_report() { # validation_report <slug> <verdict line...> — a complet
   [ "$status" -eq 0 ]
 }
 
-@test "artifacts check validation: Coverage must name standards and the scan (F145)" {
+@test "artifacts check validation: Coverage must name standards, the scan and the three dimensions (F145, F146)" {
   validation_report v "**Verdict:** CLEAR"
   local f="$DEVFLOW_SESSION_ROOT/v/validation-report.md"
   sed -i '/^## Coverage/,$d' "$f"; printf '## Coverage\n\n' >> "$f"
@@ -213,6 +214,25 @@ validation_report() { # validation_report <slug> <verdict line...> — a complet
   run "$CTL" artifacts check validation "$f"
   [ "$status" -eq 1 ]
   [[ "$output" == *"scan all"* ]]
+  sed -i '/^## Coverage/,$d' "$f"; printf '## Coverage\n- V1 Security: security.md\n- V2 Architecture: solid.md\n- scan all: ran, clean\n' >> "$f"
+  run "$CTL" artifacts check validation "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Requirements dimension"* ]]
+  sed -i '/^## Coverage/,$d' "$f"; printf '## Coverage\n- V1 Security: carried from pass 1\n- V2 Architecture: carried from pass 1\n- V3 Requirements: ran\n- standards: security.md (pass 1)\n- scan all: ran, clean\n' >> "$f"
+  run "$CTL" artifacts check validation "$f"
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check validation: a sequential gate must say it had no fresh context" {
+  validation_report v "**Verdict:** CLEAR"
+  local f="$DEVFLOW_SESSION_ROOT/v/validation-report.md"
+  sed -i 's/- Mode: parallel/- Mode: sequential/' "$f"
+  run "$CTL" artifacts check validation "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no fresh context"* ]]
+  sed -i 's/- Mode: sequential/- Mode: sequential — no fresh context/' "$f"
+  run "$CTL" artifacts check validation "$f"
+  [ "$status" -eq 0 ]
 }
 
 @test "artifacts check validation: a report without a verdict line fails" {
