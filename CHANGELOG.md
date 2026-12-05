@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [4.27.0] — 2026-12-05
+
+> **The Critical Friend release.** `/devflow-feature` checked the request against the standards in the same context that had asked the user's questions, and in 9 measured sessions it never read `security.md`. Its Critical Friend now runs in one or two fresh-context subagents. They reuse the Validation Gate's dimensions in a new packed mode, and a `critical_friend` gate keeps the plan closed while a BLOCK is unresolved. The release also makes the framework state each limit once: verifier thresholds, loop limits, the Validation Gate's return to `pending` after a revision, and the Completed Phases list the Orchestrator checks. `devflow-eval tokens --split standalone` measures what the Critical Friend costs. In the pilot it found the request's flaws and a race condition before any code was written, at about $1.40 per pass.
 
 ### ✨ Added
 
