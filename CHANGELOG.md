@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [4.26.0] — 2026-12-05
+
+> **The validation release.** The Validation Gate used to run in the Orchestrator's own context. That context had just held the Brainstormer conversation, and it read every standard there — or, as a measured cycle showed, read none of them and cited five. The gate is now split into fresh-context dimensions (Security, Architecture, a blind Requirements check, and the domain groups the request triggers). A Synthesizer writes the report outside the main thread, and `devflow-ctl` refuses to open the gate unless the report backs it: one verdict line, never BLOCKED, and a Coverage section saying what was actually loaded and scanned. The standalone feature, bug-fix and refactor agents now record their Critical Friend check in the same way. Eval task 011 and `devflow-eval tokens` measure the gate's effect and its cost.
 
 ### ✨ Added
 
