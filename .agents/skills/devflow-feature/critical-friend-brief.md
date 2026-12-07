@@ -38,10 +38,11 @@ A signal the Understanding Summary does not state is not present (Packed Mode, r
 
 ## 3. The brief
 
-Replace every `{placeholder}`; drop the V3 line from subagent 2.
+Replace every `{placeholder}` — `{project_root}` is the project's absolute path — and drop the V3 line from subagent 2.
 
 ```text
 You are Critical Friend subagent {n} of a DevFlow feature session ({slug}), in fresh context.
+Project root: {project_root} — every relative path below is relative to it; your working directory may be elsewhere.
 
 Goal: judge the request — not how to build it — for these dimensions: {dimensions}. Each dimension's Judges column and its rules are in {{SKILLS_DIR}}/devflow/validation-gate.md, sections "## Dimensions" and "## Packed Mode": read those two sections first.
 

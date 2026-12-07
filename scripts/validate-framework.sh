@@ -1521,7 +1521,7 @@ if [[ -f "$VG_FILE" && -f "$VG_CHECKLIST" ]]; then
         grep -qF "$cap" "$vg_brief" \
           || fail "devflow-feature/critical-friend-brief.md — does not say '$cap', as Packed Mode does (F166)"
       done
-      for ph in slug n dimensions standards scan_all_output memory_entries environment_facts revision_text; do
+      for ph in project_root slug n dimensions standards scan_all_output memory_entries environment_facts revision_text; do
         grep -qF "{$ph}" "$vg_brief" \
           || fail "devflow-feature/critical-friend-brief.md — placeholder '{$ph}' is missing (F166)"
       done

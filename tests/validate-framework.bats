@@ -1147,7 +1147,7 @@ mk_cf_brief() {
 Pack at most 5 standards each.
 
 Read validation-gate.md sections "## Dimensions" and "## Packed Mode".
-{slug} {n} {dimensions} {standards} {scan_all_output} {memory_entries} {environment_facts} {revision_text}
+{project_root} {slug} {n} {dimensions} {standards} {scan_all_output} {memory_entries} {environment_facts} {revision_text}
 Write at most 8 findings; return at most 10 lines.
 MD
 }
