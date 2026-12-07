@@ -1122,12 +1122,75 @@ MD
   sed -i '/^| Validation Gate (Phase 2) |/a | Critical Friend (Step 1.5) | the summary | `packed` — Packed Mode |' "$vg"
   run_section_24
   [[ "$output" == *"no '## Packed Mode' section"* ]]
-  printf '\n## Packed Mode\n\n2. Up to 5 standards each. Never more than 2.\n' >> "$vg"
+  printf '\n## Packed Mode\n\n2. Up to 5 standards each. Never more than 2.\n6. Writes at most 8 findings; returns at most 10 lines.\n' >> "$vg"
   mk_skill devflow-feature '### Step 1.5 — Critical Friend Check' 'Run the checks yourself.' '### Step 2 — Next'
   run_section_24
   [[ "$output" == *"Step 1.5 does not dispatch through devflow/validation-gate.md"* ]]
-  mk_skill devflow-feature '### Step 1.5 — Critical Friend Check' 'Dispatch per `devflow/validation-gate.md` → Packed Mode.' '### Step 2 — Next'
+  mk_skill devflow-feature '### Step 1.5 — Critical Friend Check' 'Dispatch per `devflow/validation-gate.md` → Packed Mode, filling in `critical-friend-brief.md`.' '### Step 2 — Next'
+  mk_cf_brief
   run_section_24
   [[ "$output" == *"[OK]"* ]]
   [[ "$output" != *"ERROR"* ]]
+}
+
+# A fill-in brief consistent with mk_vg_contract plus a packed caller.
+mk_cf_brief() {
+  cat > "$FIXTURE/.agents/skills/devflow-feature/critical-friend-brief.md" <<'MD'
+# Critical Friend Brief
+
+| Dimension | Standard | Load when |
+|-----------|----------|-----------|
+| V1 — Security & Safety | `security.md` | always |
+| V2 — Architecture & Design | `design-principles.md` | always |
+| V4a — Interfaces | `rest-api.md` | an endpoint |
+
+Pack at most 5 standards each.
+
+Read validation-gate.md sections "## Dimensions" and "## Packed Mode".
+{slug} {n} {dimensions} {standards} {scan_all_output} {memory_entries} {environment_facts} {revision_text}
+Write at most 8 findings; return at most 10 lines.
+MD
+}
+
+mk_packed_vg() {
+  local vg="$FIXTURE/.agents/skills/devflow/validation-gate.md"
+  mk_vg_contract
+  sed -i '/^| Validation Gate (Phase 2) |/a | Critical Friend (Step 1.5) | the summary | `packed` — Packed Mode |' "$vg"
+  printf '\n## Packed Mode\n\n2. Up to 5 standards each. Never more than 2.\n6. Writes at most 8 findings; returns at most 10 lines.\n' >> "$vg"
+  mk_skill devflow-feature '### Step 1.5 — Critical Friend Check' 'Dispatch per `devflow/validation-gate.md` → Packed Mode, filling in `critical-friend-brief.md`.' '### Step 2 — Next'
+  mk_cf_brief
+}
+
+@test "§24.8: the Critical Friend brief must exist and be linked from Step 1.5" {
+  local brief="$FIXTURE/.agents/skills/devflow-feature/critical-friend-brief.md"
+  mk_packed_vg
+  rm "$brief"
+  run_section_24
+  [[ "$output" == *"critical-friend-brief.md — missing"* ]]
+  mk_packed_vg
+  mk_skill devflow-feature '### Step 1.5 — Critical Friend Check' 'Dispatch per `devflow/validation-gate.md` → Packed Mode.' '### Step 2 — Next'
+  run_section_24
+  [[ "$output" == *"Step 1.5 does not link critical-friend-brief.md"* ]]
+}
+
+@test "§24.8: a brief whose caps, sections or placeholders drift from Packed Mode is an ERROR" {
+  local brief="$FIXTURE/.agents/skills/devflow-feature/critical-friend-brief.md"
+  mk_packed_vg
+  sed -i 's/at most 8 findings/at most 12 findings/' "$brief"
+  sed -i 's/{revision_text}//' "$brief"
+  sed -i 's/"## Packed Mode"/"Packed"/' "$brief"
+  run_section_24
+  [[ "$output" == *"does not say 'at most 8 findings', as Packed Mode does"* ]]
+  [[ "$output" == *"placeholder '{revision_text}' is missing"* ]]
+  [[ "$output" == *"does not send the subagent to validation-gate.md section '## Packed Mode'"* ]]
+}
+
+@test "§24.8: a selection table that misses or invents a standard is an ERROR" {
+  local brief="$FIXTURE/.agents/skills/devflow-feature/critical-friend-brief.md"
+  mk_packed_vg
+  sed -i '/`rest-api.md`/d' "$brief"
+  printf '| V4d — Operations | `ghost.md` | never |\n' >> "$brief"
+  run_section_24
+  [[ "$output" == *"selection table omits 'rest-api.md'"* ]]
+  [[ "$output" == *"selection table names 'ghost.md', which no validation-gate.md dimension loads"* ]]
 }

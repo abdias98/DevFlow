@@ -361,7 +361,7 @@ logged() {
   "$CTL" init --mode feature --slug stale >/dev/null
   sed -i 's/^locked_since: .*/locked_since: 2020-01-01T00:00:00Z/' "$DEVFLOW_SESSION_ROOT/stale/phase-state.md"
   "$CTL" lock acquire Implementer >/dev/null
-  logged lock-stale-broken Orchestrator
+  logged lock-stale-broken "Feature Agent"
 }
 
 @test "friction report: proposes a pattern only across enough sessions and projects" {

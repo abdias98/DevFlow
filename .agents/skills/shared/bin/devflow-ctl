@@ -23,7 +23,8 @@
 #   scope check <file>                               Exit 1 unless Core or Impact Zone (see impact)
 #   scope add <glob>                                 Append a glob to the Core scope
 #   scope impact <file> [--record]                   Discover dependents/dependencies; --record persists them
-#   scope justify <file> <reason>                    Record why an Impact Zone edit is a coherence change
+#   scope justify <file> <reason> [--doc]            Record why an Impact Zone edit is a coherence change
+#                                                    (--doc: admit documentation that names a touched file/symbol)
 #   scope audit [<file>...]                          Exit 1 if a modified Impact Zone file has no justification
 #   iterate [check] <loop> [--max <N>]            Increment loop counter (or read-only check); exit 1 over limit
 #   lock check | acquire <agent> [--force] | release Manage the session lock
@@ -305,6 +306,25 @@ fm_list_add() { # fm_list_add <key> <item> — append to a list, creating the se
 
 # ── Commands ──────────────────────────────────────────────────────────────────
 
+# F168: the agent that owns a session of each mode — the lock names it, so
+# `status` and `doctor` say who holds a standalone session. An unknown mode
+# keeps the Orchestrator, which owns the lifecycle.
+_mode_agent() {
+  case "$1" in
+    feature)   echo "Feature Agent" ;;
+    refactor)  echo "Refactorer" ;;
+    bug-fix)   echo "Bug-Fixer" ;;
+    perf)      echo "Performance Agent" ;;
+    migrate)   echo "Migration Agent" ;;
+    contract)  echo "API Contract Agent" ;;
+    docs)      echo "Documentation Agent" ;;
+    templates) echo "Template Agent" ;;
+    tutorial)  echo "Tutorial Agent" ;;
+    reverse)   echo "Reverse Engineering Agent" ;;
+    *)         echo "Orchestrator" ;;
+  esac
+}
+
 cmd_init() {
   local mode="" scope_globs=()
   while [[ $# -gt 0 ]]; do
@@ -329,7 +349,7 @@ cmd_init() {
     echo "pair_mode: false"
     echo "rigor: standard"
     echo "branch: none"
-    echo "locked_by: Orchestrator"
+    echo "locked_by: $(_mode_agent "$mode")"
     echo "locked_since: $(now_iso)"
     echo "gates:"
     if [[ "$mode" == "lifecycle" ]]; then
@@ -702,6 +722,55 @@ _scope_audit_base() {
   fi
 }
 
+# F167: Impact Zone reason 6 ("API documentation of the touched symbol").
+# Import discovery never reaches a README, so --doc admits a documentation
+# file into the Impact Zone when it names something the session touches: the
+# path or file name of a Core or Impact Zone file, or a `symbol` quoted in the
+# reason that both the document and one of those files contain.
+_scope_justify_doc() { # _scope_justify_doc <doc> <reason>
+  local doc="$1" reason="$2" globs glob f cand="" sym
+  case "$doc" in
+    *.md|*.mdx|docs/*) ;;
+    *) die "scope justify --doc: '$doc' is not documentation (*.md, *.mdx or docs/**)" ;;
+  esac
+  [[ -f "$doc" ]] || die "scope justify --doc: '$doc' does not exist"
+  globs="$(fm_list scope)"
+  [[ -n "$globs" ]] || fail "no scope declared for session '$SLUG' — declare it with 'scope add' before justifying documentation"
+  while IFS= read -r glob; do
+    _glob_match "$doc" "$glob" && fail "scope justify --doc: '$doc' is in the Core (scope '$glob') — it needs no justification"
+  done <<< "$globs"
+  # Candidates: the recorded Impact Zone plus every repo file in the Core.
+  cand="$(fm_list impact)"
+  while IFS= read -r f; do
+    f="${f#./}"
+    [[ "$f" == docs/devflow/* || "$f" == "$doc" ]] && continue
+    while IFS= read -r glob; do
+      if _glob_match "$f" "$glob"; then cand+=$'\n'"$f"; break; fi
+    done <<< "$globs"
+  done < <(_scope_repo_files)
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    if grep -qF -- "$f" "$doc" || grep -qwF -- "${f##*/}" "$doc"; then
+      _scope_record_impact "$doc" || true
+      echo "[devflow-ctl] '$doc' names '$f' — added to the Impact Zone as its documentation"
+      return 0
+    fi
+  done <<< "$cand"
+  while IFS= read -r sym; do
+    [[ -n "$sym" ]] || continue
+    grep -qwF -- "$sym" "$doc" || continue
+    while IFS= read -r f; do
+      [[ -n "$f" && -f "$f" ]] || continue
+      if grep -qwF -- "$sym" "$f"; then
+        _scope_record_impact "$doc" || true
+        echo "[devflow-ctl] '$doc' documents \`$sym\` from '$f' — added to the Impact Zone as its documentation"
+        return 0
+      fi
+    done <<< "$cand"
+  done < <(grep -o '`[^`]*`' <<< "$reason" | tr -d '`')
+  fail "scope justify --doc: '$doc' names no Core or Impact Zone file, and no \`symbol\` quoted in the reason appears both in it and in one of those files"
+}
+
 cmd_scope() {
   resolve_session
   case "${1:-}" in
@@ -785,11 +854,16 @@ cmd_scope() {
       fi
       ;;
     justify)
-      local jfile="${2:-}" reason="${3:-}"
-      [[ -n "$jfile" && -n "$reason" ]] || die 'usage: devflow-ctl scope justify <file> "<reason>"'
+      local jfile="${2:-}" reason="${3:-}" jdoc=false
+      [[ "${4:-}" == "--doc" ]] && jdoc=true
+      [[ -n "$jfile" && -n "$reason" ]] && { [[ -z "${4:-}" ]] || $jdoc; } \
+        || die 'usage: devflow-ctl scope justify <file> "<reason>" [--doc]'
       jfile="${jfile#./}"
+      if $jdoc && ! fm_list impact | grep -qxF "$jfile"; then
+        _scope_justify_doc "$jfile" "$reason"
+      fi
       fm_list impact | grep -qxF "$jfile" \
-        || die "scope justify: '$jfile' is not in the recorded Impact Zone — run 'scope impact --record' first, or this file belongs in Core/Outside instead"
+        || die "scope justify: '$jfile' is not in the recorded Impact Zone — run 'scope impact --record' first, or this file belongs in Core/Outside instead (API documentation of a touched symbol: add --doc)"
       fm_list_add justified "${jfile}::${reason}"
       ok "'$jfile' justified: $reason"
       ;;
@@ -826,7 +900,7 @@ cmd_scope() {
       fi
       ok "all modified Impact Zone files are justified"
       ;;
-    *) die "usage: devflow-ctl scope check <file> | add <glob> | list | impact <file> [--record] | justify <file> \"<reason>\" | audit [<file>...]" ;;
+    *) die "usage: devflow-ctl scope check <file> | add <glob> | list | impact <file> [--record] | justify <file> \"<reason>\" [--doc] | audit [<file>...]" ;;
   esac
 }
 
@@ -2432,6 +2506,26 @@ _evidence_snapshot_key() {
   echo "p_$p"
 }
 
+# Which kinds the Stack Profile configured when it was written. `check`
+# compares against it, so emptying a key mid-cycle cannot open a gate.
+_evidence_take_snapshot() { # _evidence_take_snapshot [profile]
+  local profile="${1:-}" k rc conf=() sk all joined
+  all="$(_evidence_kinds)"
+  for k in ${all//|/ }; do
+    rc=0; _evidence_configured "$k" "$profile" || rc=$?
+    case "$rc" in
+      0) conf+=("$k") ;;
+      1) ;;
+      3) die "evidence snapshot: the Stack Profiles name several packages — pick one with --profile" ;;
+      *) die "evidence snapshot: no Stack Profile in $SESSION_ROOT/$SLUG/context.md — run Quick Stack Detection (shared/stack-detection.md) first" ;;
+    esac
+  done
+  sk="$(_evidence_snapshot_key "$profile")"
+  joined="$(IFS=,; echo "${conf[*]+"${conf[*]}"}")"
+  fm_set "stack_keys.$sk" "${joined:-none}"
+  ok "evidence snapshot: configured kinds ${joined:-none}${profile:+ (profile $profile)}"
+}
+
 # Latest ledger row for a kind, as "source<TAB>exit<TAB>tree<TAB>id".
 _evidence_latest() {
   local file; file="$(_evidence_file)"
@@ -2511,6 +2605,13 @@ cmd_evidence() {
         *) die "evidence run: no Stack Profile in $context — run Quick Stack Detection (shared/stack-detection.md) first" ;;
       esac
       _evidence_unconfigured "$cmd" && die "evidence run: no command configured for kind '$kind' — '$key' in the Stack Profile is '${cmd:-empty}'"
+      # F169: the first run of a session freezes the profile it ran against,
+      # so `check` compares with what was configured then, not with a profile
+      # edited later. An explicit `evidence snapshot` taken earlier stands.
+      if [[ -z "$(fm_get "stack_keys.$(_evidence_snapshot_key "$profile")")" ]]; then
+        echo "[devflow-ctl] first evidence run of the session — taking the Stack Profile snapshot"
+        _evidence_take_snapshot "$profile"
+      fi
       # No shell: the command is split on whitespace and run as argv, so
       # nothing in the profile can chain, redirect or substitute.
       case "$cmd" in
@@ -2597,24 +2698,8 @@ cmd_evidence() {
       ok "evidence $id recorded — $kind waived by the user ($reason); the Finalizer lists it under Accepted Risks"
       ;;
     snapshot)
-      # Which kinds the Stack Profile configured when it was written. `check`
-      # compares against it, so emptying a key mid-cycle cannot open a gate.
       resolve_session
-      local k rc conf=() sk
-      local all; all="$(_evidence_kinds)"
-      for k in ${all//|/ }; do
-        rc=0; _evidence_configured "$k" "$profile" || rc=$?
-        case "$rc" in
-          0) conf+=("$k") ;;
-          1) ;;
-          3) die "evidence snapshot: the Stack Profiles name several packages — pick one with --profile" ;;
-          *) die "evidence snapshot: no Stack Profile in $SESSION_ROOT/$SLUG/context.md — run Quick Stack Detection (shared/stack-detection.md) first" ;;
-        esac
-      done
-      sk="$(_evidence_snapshot_key "$profile")"
-      local joined; joined="$(IFS=,; echo "${conf[*]+"${conf[*]}"}")"
-      fm_set "stack_keys.$sk" "${joined:-none}"
-      ok "evidence snapshot: configured kinds ${joined:-none}${profile:+ (profile $profile)}"
+      _evidence_take_snapshot "$profile"
       ;;
     check)
       [[ -n "$kind" ]] || die "usage: devflow-ctl evidence check --kind <k>[,<k>...] [--profile <p>] [--slug s]"

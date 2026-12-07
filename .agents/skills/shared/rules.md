@@ -191,7 +191,7 @@ Files that **depend on**, or are a **dependency of**, the Core — discovered an
 3. A barrel/index/re-export that exposes the changed symbol.
 4. A DTO, schema, or type directly derived from the one that changed.
 5. A DI/route registration strictly necessary for the Core to function.
-6. API documentation of the touched symbol.
+6. API documentation of the touched symbol — import discovery never reaches it, so justify it with `devflow-ctl scope justify {doc} "{reason}" --doc`: the document must name a Core or Impact Zone file, or a `` `symbol` `` quoted in the reason that the document and one of those files both contain.
 
 Every other kind of change in the Impact Zone is forbidden — refactoring, "improving while I'm here," a cosmetic rename, folder restructuring, or touching a base class that affects unrelated modules. **`NEVER make opportunistic changes`** — a code smell noticed along the way is an **Additional Recommendation**, never a silent fix, in the Impact Zone exactly as much as in the Core.
 

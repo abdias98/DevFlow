@@ -367,7 +367,7 @@ validation_report() { # validation_report <slug> <verdict line...> — a complet
   "$CTL" init --mode feature --slug theirs >/dev/null
   run "$CTL" lock check --slug theirs
   [ "$status" -eq 1 ]
-  [[ "$output" == *"locked by Orchestrator"* ]]
+  [[ "$output" == *"locked by Feature Agent"* ]]
 }
 
 @test "lock check: stale lock is a WARN, not a failure" {
@@ -492,6 +492,73 @@ setup_impact_repo() {
   "$CTL" scope justify src/userCard.ts "updated caller after signature change" --slug im
   run "$CTL" scope audit src/userCard.ts --slug im
   [ "$status" -eq 0 ]
+}
+
+# ── scope justify --doc: Impact Zone reason 6 (F167) ──────────────────────────
+
+setup_doc_repo() {
+  setup_impact_repo
+  printf '# Dates\n\nCall `formatDate(d)` to render a date.\n' > "$IMPACTDIR/README.md"
+  printf '# Other\n\nNothing about dates here.\n' > "$IMPACTDIR/OTHER.md"
+  mkdir -p "$IMPACTDIR/docs"
+  printf 'See src/userCard.ts for the card.\n' > "$IMPACTDIR/docs/card.txt"
+}
+
+@test "scope justify --doc: a README documenting a touched symbol joins the Impact Zone and passes audit" {
+  setup_doc_repo
+  "$CTL" init --mode feature --slug jd --scope 'src/formatDate.ts' >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope justify README.md 'documents \`formatDate\`, whose output changed' --doc --slug jd"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"documents \`formatDate\` from 'src/formatDate.ts'"* ]]
+  run "$CTL" scope check README.md --slug jd
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Impact Zone"* ]]
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope audit README.md --slug jd"
+  [ "$status" -eq 0 ]
+}
+
+@test "scope justify --doc: a doc that names a Core or Impact Zone file path is accepted" {
+  setup_doc_repo
+  "$CTL" init --mode feature --slug jd --scope 'src/formatDate.ts' >/dev/null
+  bash -c "cd '$IMPACTDIR' && '$CTL' scope impact --record --slug jd" >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope justify docs/card.txt 'card docs' --doc --slug jd"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"names 'src/userCard.ts'"* ]]
+}
+
+@test "scope justify --doc: a doc that names nothing the session touches fails" {
+  setup_doc_repo
+  "$CTL" init --mode feature --slug jd --scope 'src/formatDate.ts' >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope justify OTHER.md 'documents \`formatDate\`' --doc --slug jd"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"names no Core or Impact Zone file"* ]]
+  run "$CTL" scope check OTHER.md --slug jd
+  [ "$status" -eq 1 ]
+}
+
+@test "scope justify --doc: a non-documentation file is a usage error" {
+  setup_doc_repo
+  "$CTL" init --mode feature --slug jd --scope 'src/formatDate.ts' >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope justify src/unrelated.ts 'documents \`formatDate\`' --doc --slug jd"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"is not documentation"* ]]
+}
+
+@test "scope justify: without --doc a README is still refused, with a hint" {
+  setup_doc_repo
+  "$CTL" init --mode feature --slug jd --scope 'src/formatDate.ts' >/dev/null
+  run bash -c "cd '$IMPACTDIR' && '$CTL' scope justify README.md 'docs' --slug jd"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"add --doc"* ]]
+}
+
+@test "init: the lock names the agent that owns the mode (F168)" {
+  "$CTL" init --mode feature --slug lk1 >/dev/null
+  "$CTL" init --mode refactor --slug lk2 >/dev/null
+  "$CTL" init --mode lifecycle --slug lk3 >/dev/null
+  grep -q '^locked_by: Feature Agent$' "$DEVFLOW_SESSION_ROOT/lk1/phase-state.md"
+  grep -q '^locked_by: Refactorer$' "$DEVFLOW_SESSION_ROOT/lk2/phase-state.md"
+  grep -q '^locked_by: Orchestrator$' "$DEVFLOW_SESSION_ROOT/lk3/phase-state.md"
 }
 
 # ── Scope impact regressions found by the Wave 26 behaviour test ──────────────
@@ -1179,7 +1246,7 @@ cf_findings() { # cf_findings <slug> <n> <count line> — one Critical Friend fi
   "$CTL" init --mode feature --slug la2 >/dev/null
   run "$CTL" lock acquire Implementer --slug la2
   [ "$status" -eq 1 ]
-  [[ "$output" == *"lock held by Orchestrator"* ]]
+  [[ "$output" == *"lock held by Feature Agent"* ]]
   [[ "$output" == *"--force"* ]]
 }
 
@@ -1428,7 +1495,7 @@ EOF
   run "$CTL" sessions
   [ "$status" -eq 0 ]
   [[ "$output" == *"se1"* ]]
-  [[ "$output" == *"locked by Orchestrator"* ]]
+  [[ "$output" == *"locked by Feature Agent"* ]]
 }
 
 @test "sessions: an unlocked session is reported as unlocked" {
@@ -1477,7 +1544,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"Session:   st1"* ]]
   [[ "$output" == *"Mode:      feature"* ]]
-  [[ "$output" == *"Lock:      Orchestrator"* ]]
+  [[ "$output" == *"Lock:      Feature Agent"* ]]
   [[ "$output" == *"src/*"* ]]
 }
 
