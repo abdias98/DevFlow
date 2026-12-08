@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [4.29.0] — 2026-12-08
+
+> **The smaller-models release.** Every eval measurement so far used one model, Claude Opus 5.5, and with it no task had headroom. Wave 30 screened the 11 tasks with Claude Haiku 5.5 and Claude Sonnet 5.5, 3 bare runs each (66 runs, $3.57). The smaller models avoid nearly every trap too. Two tasks have headroom: `004` for Haiku, and `010` for Haiku and Sonnet. On `004` the framework changed the outcome for the first time: bare Haiku fell into the trap in 3 of 3 runs, and Haiku with `/devflow-feature` in 0 of 3, which is Opus's bare result. It was not cheaper: $0.67 a run against $0.28 for Opus bare. On `010` it changed nothing, because no complexity tool was configured and the Reviewer judged complexity by eye. Moving the Critical Friend's subagents to Haiku kept the same findings and cut their cost from $2.37 to $0.125. The release also makes behaviour tests run on a real install, gives `/devflow-feature` a Context of Use, and prices transcripts per model.
+
+### ✨ Added
+
+- **`devflow-eval install` (F173, Wave 30).** Behaviour tests ran the repo's raw skills instead of an install, against the documented protocol. Tool names were not mapped, `{{SKILLS_DIR}}` was not resolved, and `capabilities` reported `unknown`, so the Wave 27–29 pilots overrode Packed Mode's sequential fallback by hand. `devflow-eval install <dir> [--editor <profile>]` runs this checkout's `install.sh` into an isolated `HOME` and prints where the skills, `devflow-ctl` and `DEVFLOW_HOME` landed, plus the capabilities. *Comparing versions* now uses it.
+- **`devflow-eval tokens --price-model` (F172, Wave 30).** `--price` applied one price to a whole transcript. It could not price a run that mixes models, or Claude Haiku 5.5's higher price above 100,000 prompt tokens. `--price-model MODEL=IN,CW5,CW1H,CR,OUT[@THRESHOLD:IN,CW5,CW1H,CR,OUT]` (repeatable) prices each response by its recorded model, using a second price above the threshold. A model with no price is an error, not a zero. The output names the models of the main thread and of the subagents.
+- **`compare` names each arm's model (F176, Wave 30).** It accepts `--price-model` and adds a *Model* column, so a table never mixes models without saying so.
+- **Context of Use in `/devflow-feature` (F174, Wave 30).** The Critical Friend's V4b group loads `user-experience.md` when the request states a Context of Use, but the Feature Agent never asked for one, so the trigger could not fire. The questions template now asks for it (user-facing features only), and the Understanding Summary has a `### Context of Use` section. `artifacts check context` requires that section in feature sessions. Validator §24.9 ties the brief's trigger to the template. In the installed run, V4b fired and raised its own WARN.
+- **Eval measurement across models (F171, Wave 30).** `eval/README.md` → *Measuring across models*, and `baselines/4.29.0.md` with the per-model screen, the three-arm comparisons and the Critical Friend run on Haiku subagents.
+
+### 🐛 Fixed
+
+- **The Complexity Gate says what counts (F175, Wave 30).** "≤5 files affected" did not say whether tests and docs count, and an agent crammed tests into an existing file to fit. Only production files count now. Tests and docs are still declared with `scope add`.
+- **Packed Mode packing (Wave 30).** Filling subagents strictly in order left a one-standard V4b group with no subagent, with only 10 standards selected. Each dimension now goes to the first subagent with room for all of its standards.
+- **The Critical Friend brief names the memory query.** It now gives `devflow-ctl memory query --agent devflow-feature --stack {stack}`, so filling it in needs no other document.
+- **Step 5 of `/devflow-feature` named one tool twice after install.** `create_file` and `replace_file_content` both map to `Write` in Claude Code, so the installed skill said "`Write` or `Write`". It now names `create_file` and `replace_string_in_file`.
+
+---
+
 ## [4.28.0] — 2026-12-07
 
 > **The headroom release.** Every bare run on record had scored 100 % outcome, so the eval could not show whether a verification wave changes a result. Wave 29 built three harder tasks and screened them before use: 3 bare runs each, kept only if at least 2 fail. None passed. In 12 bare runs (the three new tasks and `010`), one check failed once. With this model, a trap a careful reader can find in the affected code is found without the framework. The tasks are archived with their results, and `devflow-eval screen` and `compare` stay for the next attempt. The release also gives `/devflow-feature`'s Critical Friend a fill-in brief, and fixes three gaps in `devflow-ctl` found in the Wave 28 pilot.
