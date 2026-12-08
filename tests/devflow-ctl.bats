@@ -494,6 +494,37 @@ setup_impact_repo() {
   [ "$status" -eq 0 ]
 }
 
+# ── Context of Use in a feature's Understanding Summary (F174) ─────────────────
+
+mk_feature_context() { # mk_feature_context <slug> <with-context-of-use: yes|no> [mode]
+  "$CTL" init --mode "${3:-feature}" --slug "$1" >/dev/null
+  local f="$DEVFLOW_SESSION_ROOT/$1/context.md"
+  { echo "## ⚡ Feature Understanding"; echo "### Definition of Done"
+    echo "- Order is created → verify: test — POST /orders returns 201"
+    [ "$2" = yes ] && { echo "### Context of Use"; echo "- N/A — no user-facing interface"; }
+    echo "### Constraints & Risks"; echo "- none"; } > "$f"
+  echo "$f"
+}
+
+@test "artifacts check context: a feature session needs a Context of Use section (F174)" {
+  local f; f="$(mk_feature_context cu1 no)"
+  run "$CTL" artifacts check context "$f"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Context of Use"* ]]
+  f="$(mk_feature_context cu2 yes)"
+  run "$CTL" artifacts check context "$f"
+  [ "$status" -eq 0 ]
+}
+
+@test "artifacts check context: other modes and loose files are not asked for a Context of Use" {
+  local f; f="$(mk_feature_context cu3 no bug-fix)"
+  run "$CTL" artifacts check context "$f"
+  [ "$status" -eq 0 ]
+  printf '## Definition of Done\n- Order is created → verify: test — POST /orders returns 201\n' > "$BATS_TEST_TMPDIR/loose.md"
+  run "$CTL" artifacts check context "$BATS_TEST_TMPDIR/loose.md"
+  [ "$status" -eq 0 ]
+}
+
 # ── scope justify --doc: Impact Zone reason 6 (F167) ──────────────────────────
 
 setup_doc_repo() {

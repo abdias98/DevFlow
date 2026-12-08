@@ -18,6 +18,7 @@
 #   devflow-eval init  <task-dir> <dest-dir> [--reference <name>]
 #   devflow-eval score <task-dir> <result-dir>
 #   devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
+#   devflow-eval install <dest-dir> [--editor <profile>]
 #   devflow-eval screen <task-dir> <result-dir>... [--min-fail N]
 #   devflow-eval compare <task-dir> --arm <name> <result-dir>... --arm <name> <result-dir>...
 #                        [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT]
@@ -29,6 +30,12 @@
 # `tokens` reports token use (and cost, with --price) per DevFlow phase from a
 # Claude Code session transcript, subagents included — the measurement behind
 # the cost criteria of a pilot. Needs python3; see devflow-tokens.py.
+#
+# `install` installs this checkout with install.sh into an isolated HOME under
+# <dest-dir> (default profile claude-code) and prints where the skills, the CLI
+# and DEVFLOW_HOME landed. A behaviour test then runs the framework exactly as
+# a user gets it -- tool names mapped, {{SKILLS_DIR}} resolved, and the
+# capabilities file written -- instead of the repo's raw skills (F173).
 #
 # `screen` scores several bare runs of one task and applies the headroom rule
 # (Wave 29, F164): a task is worth keeping only if a bare run fails at least
@@ -370,6 +377,44 @@ PYEOF
   [[ "$passed" == "true" ]]
 }
 
+# ── Installed framework for behaviour tests (F173) ───────────────────────────
+
+cmd_install() {
+  local dest="${1:-}" editor="claude-code"
+  [[ -n "$dest" ]] || die "usage: devflow-eval install <dest-dir> [--editor <profile>]"
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --editor) editor="${2:-}"; [[ -n "$editor" ]] || die "--editor needs a profile id"; shift 2 ;;
+      *) die "unknown install option '$1'" ;;
+    esac
+  done
+  local repo; repo="$(cd "$EVAL_ROOT/.." && pwd)"
+  [[ -f "$repo/install.sh" ]] || die "no install.sh in $repo"
+  [[ -f "$repo/editor-profiles/$editor.yaml" ]] || die "unknown editor profile '$editor' (see editor-profiles/)"
+  if [[ -e "$dest" ]] && [[ -n "$(ls -A "$dest" 2>/dev/null)" ]]; then
+    die "destination is not empty: $dest"
+  fi
+  mkdir -p "$dest/home"
+  dest="$(cd "$dest" && pwd)"
+  # An isolated HOME keeps the user's editor settings, framework memory and
+  # install registry out of it; DEVFLOW_HOME and XDG_DATA_HOME are dropped so
+  # they cannot point back at the real ones.
+  if ! env -u DEVFLOW_HOME -u XDG_DATA_HOME HOME="$dest/home" \
+       bash "$repo/install.sh" --editor "$editor" --yes > "$dest/install.log" 2>&1 < /dev/null; then
+    die "install.sh failed — see $dest/install.log"
+  fi
+  local envfile skills
+  envfile="$(find "$dest/home" -name .devflow-environment -path '*/shared/*' 2>/dev/null | head -1)"
+  [[ -n "$envfile" ]] || die "install.sh wrote no .devflow-environment under $dest/home — see $dest/install.log"
+  skills="$(cd "$(dirname "$envfile")/.." && pwd)"
+  echo "skills:       $skills"
+  echo "devflow-ctl:  $skills/shared/bin/devflow-ctl"
+  echo "DEVFLOW_HOME: $dest/home/.local/share/devflow"
+  echo "HOME:         $dest/home"
+  sed 's/^/env          /' "$envfile"
+}
+
 # ── Several runs: screen and compare (F170) ──────────────────────────────────
 
 # Scores one run and prints "<outcome%|n/a>" then one line per failed outcome
@@ -515,6 +560,7 @@ main() {
     list)  cmd_list "$@" ;;
     init)  cmd_init "$@" ;;
     score) cmd_score "$@" ;;
+    install) cmd_install "$@" ;;
     screen)  cmd_screen "$@" ;;
     compare) cmd_compare "$@" ;;
     tokens)
@@ -524,7 +570,7 @@ main() {
     ""|-h|--help|help)
       grep '^#' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '/^!/d'
       ;;
-    *) die "unknown command '$cmd' (list|init|score|screen|compare|tokens)" ;;
+    *) die "unknown command '$cmd' (list|init|install|score|screen|compare|tokens)" ;;
   esac
 }
 

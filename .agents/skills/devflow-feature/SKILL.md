@@ -40,6 +40,8 @@ Before doing anything, assess the request:
 | >5 files, new architectural layer, affects core abstractions | ⚠️ Recommend `/devflow` cycle instead |
 | Unclear scope requiring deep analysis | ⚠️ Recommend `/devflow-architect` first |
 
+**What counts as a file affected:** a production file the change creates or edits. Its tests and the documentation of the change do not count toward the 5 — do not bend the design (cramming tests into an existing file, skipping a README note) to fit the count. They are still declared with `scope add` in Step 4.
+
 If recommending `/devflow`, tell the user:
 > "This feature has significant scope/complexity. I recommend using the full DevFlow cycle (`/devflow`) to ensure proper architecture, planning, and review. Would you like to proceed that way?"
 
@@ -157,7 +159,7 @@ For each task in the approved plan:
 
 **🟢 Green Phase:**
 1. Read the target file (if modifying existing).
-2. Write the production code using `create_file` or `replace_file_content`.
+2. Write the production code: `create_file` for a new file, `replace_string_in_file` to change an existing one.
 3. Keep it minimal — only what makes the test pass. If writing it reveals a missing case of the requested behavior (a reachable situation where it is observably wrong and no test covers it), handle it through its own Red → Green and record it as `(discovered)` — never silently, never skipped ([behavior-scenarios.md](<{{SKILLS_DIR}}/shared/behavior-scenarios.md>) → Discovered During Implementation). New functionality is still out of scope.
 4. Verify the test PASSES:
    - **Standard/CI:** run `{Test Command (single file)} {test path}`. If it fails → run `devflow-ctl iterate implement_debug --slug {slug}`; on exit 0, fix within scope and re-run. On exit 1 (attempt limit exceeded) → stop and escalate to the user with the failing output.

@@ -23,16 +23,16 @@ A signal the Understanding Summary does not state is not present (Packed Mode, r
 | V4c — Data & State | `performance.md` | a volume or latency constraint |
 | V4b — Presentation | `ui-design.md` | a GUI |
 | V4b — Presentation | `accessibility.md` | a GUI |
-| V4b — Presentation | `user-experience.md` | a Context of Use other than "N/A" |
+| V4b — Presentation | `user-experience.md` | a Context of Use other than "N/A" (the Understanding Summary's `### Context of Use`) |
 | V4d — Operations | `logging.md` | logs, traces or metrics |
 | V4d — Operations | `dependencies.md` | a new or changed dependency |
 
-**Pack** in the order V1, V2, V4a, V4c, V4b, V4d: at most **5 standards each** subagent, never splitting a dimension across two; never more than **2** subagents. Past 10 standards, the later ones are not loaded — list each in your report's `## Critical Friend` section as `{standard}.md — not loaded: packed cap`. **V3** (no standards) rides in subagent 1.
+**Pack** in the order V1, V2, V4a, V4c, V4b, V4d, putting each dimension in the first subagent with room for all its standards: at most **5 standards each** subagent, never splitting a dimension across two; never more than **2** subagents. Past 10 standards, the later ones are not loaded — list each in your report's `## Critical Friend` section as `{standard}.md — not loaded: packed cap`. **V3** (no standards) rides in subagent 1.
 
 ## 2. Run data — collected once, before dispatching
 
 - `{scan_all_output}` — the output of `devflow-ctl scan all --slug {slug}`, verbatim (subagent 1 only, where V1 rides).
-- `{memory_entries}` — Load Memory's entries for the standards this subagent carries, or `none`. Step 2 reuses the whole result.
+- `{memory_entries}` — the entries of `devflow-ctl memory query --agent devflow-feature --stack {stack}` (Load Memory, step 2) that concern the standards this subagent carries, or `none`. Run it once; Step 2 reuses the whole result.
 - `{environment_facts}` — from documentation and configuration only (`AGENTS.md`, the README, the dependency manifest, `.env.example` with values masked), never source code; plus any earlier validation of the same area in `docs/devflow/validations/` and what it accepted. Or `none`.
 - `{revision_text}` — on a re-run after ✏️ Revise (Packed Mode, rule 8), the user's revision, verbatim; otherwise `none`.
 

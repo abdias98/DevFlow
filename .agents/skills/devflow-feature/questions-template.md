@@ -12,6 +12,7 @@ Ask these ONLY when the answer is missing or ambiguous — infer what you can fr
 | **Reusable Code** | Is there similar existing code or patterns to follow? Where? |
 | **Dependencies** | Does this depend on other features, libraries, or services? |
 | **Transitions & Lifecycle** | What happens when the input or context changes while work is in flight, the action is repeated, results arrive out of order, or a step fails halfway — and what must reset? Use the [Transition Prompts](<{{SKILLS_DIR}}/shared/behavior-scenarios.md>); ask only what this feature can exhibit. |
+| **Users & Context of Use** *(user-facing only)* | Who will use this, for which goal and main task, in what environment, through which interface (GUI, command line, both, or a script)? What do they expect? — the *context of use* of ISO 9241-11 (`user-experience.md §16`). Skip the question when nothing in the request reaches a person; the summary then says "N/A — no user-facing interface". |
 
 ## Feature Type Follow-ups (optional)
 
@@ -42,6 +43,10 @@ Ask these ONLY when the answer is missing or ambiguous — infer what you can fr
 
 ### Behavior Scenarios
 - When {…}, the user or caller observes {…} — or "None — {reason}"
+
+### Context of Use
+- **Users:** {who} · **Goal & main task:** {…} · **Environment & interface:** {GUI / command line / both; locales} · **Mistakes & lost work:** {…}
+- or "N/A — no user-facing interface" — the Critical Friend's V4b group runs only when this is not N/A
 
 ### Constraints & Risks
 - {constraint 1}

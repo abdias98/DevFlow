@@ -1400,7 +1400,11 @@ header "24. Validation Gate dispatch contract"
 #        sections, which must exist; its caps match Packed Mode (5 standards
 #        each, 8 findings, 10 lines); it lists every placeholder; and its
 #        selection table names exactly the standards the dimension and group
-#        rows link — so the brief cannot drift from the definition (F166).
+#        rows link — so the brief cannot drift from the definition (F166);
+#   24.9 a trigger the brief reads from the Understanding Summary must exist
+#        there: when the selection table conditions a standard on the Context
+#        of Use, the Feature Agent's questions template asks for it and its
+#        summary template has a '### Context of Use' section (F174).
 
 VG_FILE="$SKILLS_DIR/devflow/validation-gate.md"
 VG_CHECKLIST="$SKILLS_DIR/shared/artifact-checklist.md"
@@ -1537,6 +1541,18 @@ if [[ -f "$VG_FILE" && -f "$VG_CHECKLIST" ]]; then
         grep -qxF "$st" <<< "$vg_std_def" \
           || fail "devflow-feature/critical-friend-brief.md — selection table names '$st', which no validation-gate.md dimension loads (F166)"
       done <<< "$vg_std_brief"
+      # 24.9
+      vg_qt="$SKILLS_DIR/devflow-feature/questions-template.md"
+      if grep -E '^\| V[0-9]+[a-z]? — ' "$vg_brief" | grep -qi 'Context of Use'; then
+        if [[ ! -f "$vg_qt" ]]; then
+          fail "devflow-feature/questions-template.md — missing, but critical-friend-brief.md triggers a standard on the Context of Use (F174)"
+        else
+          grep -qE '^\| \*\*[^|]*Context of Use' "$vg_qt" \
+            || fail "devflow-feature/questions-template.md — no 'Context of Use' question, but critical-friend-brief.md triggers a standard on it (F174)"
+          grep -qE '^### Context of Use' "$vg_qt" \
+            || fail "devflow-feature/questions-template.md — the Understanding Summary has no '### Context of Use' section, so the brief's V4b trigger can never fire (F174)"
+        fi
+      fi
     fi
   fi
 

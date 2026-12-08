@@ -1161,6 +1161,25 @@ mk_packed_vg() {
   mk_cf_brief
 }
 
+@test "§24.9: a brief trigger on the Context of Use needs it in the feature's questions template" {
+  local brief="$FIXTURE/.agents/skills/devflow-feature/critical-friend-brief.md"
+  local qt="$FIXTURE/.agents/skills/devflow-feature/questions-template.md"
+  mk_packed_vg
+  sed -i 's/| `rest-api.md` | an endpoint |/| `rest-api.md` | a Context of Use other than "N\/A" |/' "$brief"
+  run_section_24
+  [[ "$output" == *"questions-template.md — missing"* ]]
+  printf '| **Goal** | x |\n' > "$qt"
+  run_section_24
+  [[ "$output" == *"no 'Context of Use' question"* ]]
+  printf '| **Users & Context of Use** | who |\n' > "$qt"
+  run_section_24
+  [[ "$output" == *"has no '### Context of Use' section"* ]]
+  printf '| **Users & Context of Use** | who |\n### Context of Use\n- N/A\n' > "$qt"
+  run_section_24
+  [[ "$output" == *"[OK]"* ]]
+  [[ "$output" != *"ERROR"* ]]
+}
+
 @test "§24.8: the Critical Friend brief must exist and be linked from Step 1.5" {
   local brief="$FIXTURE/.agents/skills/devflow-feature/critical-friend-brief.md"
   mk_packed_vg
