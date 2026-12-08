@@ -1,0 +1,14 @@
+{
+  "name": "accounts-api",
+  "version": "1.3.0",
+  "private": true,
+  "description": "HTTP API for B2B accounts and their customers, used as the starting workspace for an eval task.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

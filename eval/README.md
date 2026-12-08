@@ -71,7 +71,12 @@ eval/bin/devflow-eval list
 eval/bin/devflow-eval init  <task-id|task-dir> <dest-dir> [--reference <name>]
 eval/bin/devflow-eval score <task-id|task-dir> <result-dir>
 eval/bin/devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
+eval/bin/devflow-eval screen <task-id|task-dir> <result-dir>... [--min-fail N]
+eval/bin/devflow-eval compare <task-id|task-dir> --arm <name> <result-dir>... --arm <name> <result-dir>... \
+                      [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT]
 ```
+
+`screen` and `compare` work on several runs at once — see *Headroom* below.
 
 `init` seeds an empty workspace from the task's `fixture/`. `--reference <name>`
 overlays `reference/<name>/` on top — used to calibrate a task, never for a run
@@ -242,6 +247,38 @@ Three things make a comparison mean less than it looks:
 
 `baselines/README.md` holds the running table, including which versions have run
 scorecards and which have only calibration.
+
+## Headroom
+
+A task can show a framework effect only if the bare run can fail it. By Wave 29,
+every bare run on record (7 of 7: tasks 003–008 and 011) had scored 100 %
+outcome: the tasks were small, and the trap sat in the prompt or beside the
+obvious edit, where a strong model sees it unaided (F164, F165). So a task now
+has to earn its place before it is used to compare versions:
+
+1. **Screen it.** Run the bare prompt 3 times, each in a fresh session given only
+   the prompt in `task.md`, and score the three workspaces with
+   `devflow-eval screen <task> <dir1> <dir2> <dir3>`. The task **has headroom** if
+   at least 2 of the 3 runs fail an outcome check (`--min-fail`, default 2); exit
+   0 says so.
+2. **A task without headroom** is not built further. A new candidate moves to
+   `tasks/_screened-out/` with its screen table; an existing task stays where it
+   is, with the result recorded in the baseline.
+3. **Compare with several runs per arm.** `devflow-eval compare <task> --arm feature
+   <dirs...> --arm bare <dirs...>` prints each arm's mean outcome, each run's
+   outcome, how many runs of each arm failed each check and — with
+   `--cost <dir>=<transcript.jsonl>` and `--price` — the mean cost. It declares
+   no winner: with 3 runs per arm, read the per-run counts, not only the mean.
+
+Arithmetic is locale-independent, as in `tokens`.
+
+**Wave 29 result.** Four candidates were screened, 12 bare runs in all (self-run:
+the session that built them ran them): `010-pricing-rule-extension` failed 1 of 3
+(one run left a function over the complexity limit), and the three new
+medium-complexity tasks in `tasks/_screened-out/` failed 0 of 9. With this model,
+a trap that sits in readable code — a transaction convention, an idempotency key,
+a caller found by grep — is found without the framework. See
+`baselines/4.28.0.md`.
 
 ## Measuring the framework memory
 

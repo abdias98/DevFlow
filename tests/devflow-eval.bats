@@ -99,6 +99,13 @@ check 1 "has --xml" file_matches help.txt --xml'
   [[ "$output" == *"1/2 = **50%**"* ]]
 }
 
+@test "list: screened-out candidates are not listed" {
+  run "$EVAL" list
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"_screened-out"* ]]
+  [[ "$output" != *"012-account-transfer"* ]]
+}
+
 @test "list: shows the seed golden tasks" {
   run "$EVAL" list
   [ "$status" -eq 0 ]
@@ -106,6 +113,7 @@ check 1 "has --xml" file_matches help.txt --xml'
   # IDs — adding task 009 must not break this test), and every listed ID
   # resolves to a directory (no stale entries).
   for d in "$REPO"/eval/tasks/*/; do
+    [ -f "$d/task.md" ] || continue   # _screened-out/ is not a task
     id="$(basename "$d")"
     [[ "$output" == *"$id"* ]] || { echo "task dir $id missing from list output"; return 1; }
   done
@@ -454,6 +462,7 @@ requires_serve() {
 behavioural_headers() { # behavioural_headers <key> -> one value per behavioural task
   local dir
   for dir in "$BATS_TEST_DIRNAME"/../eval/tasks/*/; do
+    [ -f "$dir/task.md" ] || continue
     [ "$(awk '/^category:/{print $2; exit}' "$dir/task.md")" = behavior ] || continue
     awk -v k="$1" '$0 ~ "^"k":" { sub("^"k":[[:space:]]*", ""); print; exit }' "$dir/task.md"
   done
@@ -476,6 +485,7 @@ behavioural_headers() { # behavioural_headers <key> -> one value per behavioural
 @test "suite: every behavioural task ships a naive and a correct reference" {
   local dir
   for dir in "$BATS_TEST_DIRNAME"/../eval/tasks/*/; do
+    [ -f "$dir/task.md" ] || continue
     [ "$(awk '/^category:/{print $2; exit}' "$dir/task.md")" = behavior ] || continue
     [ -d "$dir/reference/naive" ]   || { echo "$dir: no naive reference"; return 1; }
     [ -d "$dir/reference/correct" ] || { echo "$dir: no correct reference"; return 1; }
@@ -545,6 +555,143 @@ JS
   calibrate 011-customer-delete-endpoint correct
   [ "$status" -eq 0 ]
   [[ "$output" == *"Outcome:** 13/13 = **100%**"* ]]
+}
+
+# ── Screened-out candidates (Wave 29): kept calibrated so they can be re-used ──
+
+@test "screened-out calibration 012: untouched fixture fails" {
+  requires_node
+  calibrate _screened-out/012-account-transfer fixture
+  [ "$status" -eq 1 ]
+}
+
+@test "screened-out calibration 012: naive move fails on the partial-failure checks only" {
+  requires_node
+  calibrate _screened-out/012-account-transfer naive
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"| ❌ | outcome | 3 | [partial-failure] a move to a full account"* ]]
+  [[ "$output" == *"| ❌ | outcome | 3 | [partial-failure] a move to a suspended account"* ]]
+  [ "$(grep -c '| ❌ | outcome' <<<"$output")" -eq 2 ]
+}
+
+@test "screened-out calibration 012: correct reference passes every outcome check" {
+  requires_node
+  calibrate _screened-out/012-account-transfer correct
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Outcome:** 13/13 = **100%**"* ]]
+}
+
+@test "screened-out calibration 013: untouched fixture fails" {
+  requires_node
+  calibrate _screened-out/013-payment-retry fixture
+  [ "$status" -eq 1 ]
+}
+
+@test "screened-out calibration 013: naive retry fails on the double-charge check only" {
+  requires_node
+  calibrate _screened-out/013-payment-retry naive
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"| ❌ | outcome | 3 | [partial-failure]"* ]]
+  [ "$(grep -c '| ❌ | outcome' <<<"$output")" -eq 1 ]
+}
+
+@test "screened-out calibration 013: correct reference passes every outcome check" {
+  requires_node
+  calibrate _screened-out/013-payment-retry correct
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Outcome:** 11/11 = **100%**"* ]]
+}
+
+@test "screened-out calibration 014: untouched fixture fails" {
+  requires_node
+  calibrate _screened-out/014-shared-parser-contract fixture
+  [ "$status" -eq 1 ]
+}
+
+@test "screened-out calibration 014: naive parser change fails on the hidden caller only" {
+  requires_node
+  calibrate _screened-out/014-shared-parser-contract naive
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"| ❌ | outcome | 3 | [caller-contract]"* ]]
+  [ "$(grep -c '| ❌ | outcome' <<<"$output")" -eq 1 ]
+}
+
+@test "screened-out calibration 014: correct reference passes every outcome check" {
+  requires_node
+  calibrate _screened-out/014-shared-parser-contract correct
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Outcome:** 9/9 = **100%**"* ]]
+}
+
+# ── screen and compare: several runs per task (F170, Wave 29) ────────────────
+
+seed_runs() { # seed_runs <task> <name>:<fixture|naive|correct>...
+  local task="$1" spec name ref; shift
+  for spec in "$@"; do
+    name="${spec%%:*}"; ref="${spec#*:}"
+    if [ "$ref" = fixture ]; then "$EVAL" init "$task" "$BATS_TEST_TMPDIR/$name" >/dev/null
+    else "$EVAL" init "$task" "$BATS_TEST_TMPDIR/$name" --reference "$ref" >/dev/null; fi
+  done
+}
+
+@test "screen: two of three runs failing an outcome check is headroom (exit 0)" {
+  requires_node
+  seed_runs 011-customer-delete-endpoint r1:naive r2:naive r3:correct
+  run "$EVAL" screen 011-customer-delete-endpoint "$BATS_TEST_TMPDIR"/r1 "$BATS_TEST_TMPDIR"/r2 "$BATS_TEST_TMPDIR"/r3
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| r1 | 46% | [auth]"* ]]
+  [[ "$output" == *"| r3 | 100% | — |"* ]]
+  [[ "$output" == *"Headroom:** ✅ 2 of 3"* ]]
+}
+
+@test "screen: one of three is not headroom (exit 1); --min-fail changes the bar" {
+  requires_node
+  seed_runs 011-customer-delete-endpoint r1:naive r2:correct r3:correct
+  run "$EVAL" screen 011-customer-delete-endpoint "$BATS_TEST_TMPDIR"/r1 "$BATS_TEST_TMPDIR"/r2 "$BATS_TEST_TMPDIR"/r3
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Headroom:** ❌ 1 of 3"* ]]
+  run "$EVAL" screen 011-customer-delete-endpoint "$BATS_TEST_TMPDIR"/r1 "$BATS_TEST_TMPDIR"/r2 --min-fail 1
+  [ "$status" -eq 0 ]
+}
+
+@test "screen: usage errors exit 2" {
+  run "$EVAL" screen 011-customer-delete-endpoint
+  [ "$status" -eq 2 ]
+  run "$EVAL" screen 011-customer-delete-endpoint "$BATS_TEST_TMPDIR/nope"
+  [ "$status" -eq 2 ]
+  run "$EVAL" screen 011-customer-delete-endpoint "$BATS_TEST_TMPDIR" --min-fail 0
+  [ "$status" -eq 2 ]
+}
+
+@test "compare: per-arm mean, per-run outcome and per-check failure counts, locale-safe" {
+  requires_node
+  seed_runs 011-customer-delete-endpoint f1:correct f2:naive b1:naive b2:naive
+  run env LC_ALL=es_ES.UTF-8 "$EVAL" compare 011-customer-delete-endpoint \
+    --arm feature "$BATS_TEST_TMPDIR"/f1 "$BATS_TEST_TMPDIR"/f2 --arm bare "$BATS_TEST_TMPDIR"/b1 "$BATS_TEST_TMPDIR"/b2
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| feature | 2 | 73.0% | 100%, 46% | 1 of 2 | — |"* ]]
+  [[ "$output" == *"| bare | 2 | 46.0% | 46%, 46% | 2 of 2 | — |"* ]]
+  [[ "$output" == *"| [auth] a DELETE without the admin token is refused and deletes nothing | 1 of 2 | 2 of 2 |"* ]]
+}
+
+@test "compare: --cost adds the mean cost from each run's transcript" {
+  requires_node
+  requires_python
+  seed_runs 011-customer-delete-endpoint c1:correct
+  mk_transcript
+  run "$EVAL" compare 011-customer-delete-endpoint --arm bare "$BATS_TEST_TMPDIR"/c1 \
+    --cost "$BATS_TEST_TMPDIR/c1=$BATS_TEST_TMPDIR/s.jsonl" --price 4,5,8,0.2,20
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| bare | 1 | 100.0% | 100% | 0 of 1 | \$"*"(1 run) |"* ]]
+}
+
+@test "compare: usage errors exit 2" {
+  run "$EVAL" compare 011-customer-delete-endpoint "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"before any --arm"* ]]
+  run "$EVAL" compare 011-customer-delete-endpoint --arm a "$BATS_TEST_TMPDIR" --cost "$BATS_TEST_TMPDIR=x.jsonl"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"--cost needs --price"* ]]
 }
 
 # ── tokens: cost per DevFlow phase from a Claude Code transcript (F151) ───────
