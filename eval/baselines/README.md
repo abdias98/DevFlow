@@ -1,4 +1,4 @@
-# Eval baselines — history 4.10.0 → 4.28.0
+# Eval baselines — history 4.10.0 → 4.29.0
 
 One file per DevFlow version records what the eval harness measured for it.
 This page is the index: which tasks exist, how each one calibrates, and — the
@@ -60,6 +60,7 @@ reference failed several checks would not say *which* class a run missed.
 | [4.26.0](./4.26.0.md) | 27 | Validation Gate in fresh-context dimensions with a Synthesizer; report must back the gate; Critical Friend recorded; first validation task and `devflow-eval tokens` | 003–008, 010, 011 | none — 011 was only self-run through the gate during development |
 | [4.27.0](./4.27.0.md) | 28 | `/devflow-feature` Critical Friend in fresh-context subagents (packed mode) behind a `critical_friend` gate; one source for loop limits and verifier thresholds; `tokens --split standalone` | 003–008, 010, 011 | 011 (self-run, `/devflow-feature` and bare — both 13/13; the task has no headroom for this model) |
 | [4.28.0](./4.28.0.md) | 29 | Headroom screen and multi-run compare; fill-in Critical Friend brief; `scope justify --doc`, lock per mode, automatic snapshot | 003–008, 010, 011 | screening only — 010, 012, 013, 014 bare ×3 each (self-run): 1 of 12 runs failed an outcome check; no task has headroom |
+| [4.29.0](./4.29.0.md) | 30 | Evals on a real install; per-model pricing; Context of Use in `/devflow-feature` | 003–008, 010, 011 | screen with Haiku 5.5 and Sonnet 5.5 (66 bare runs); compare on 004 and 010 — Haiku+DevFlow 0/3 failures on 004 vs bare Haiku 3/3 (first outcome effect); no effect on 010 (self-run) |
 
 Calibration for a task is the same on every version — it scores the task's own
 references, not the framework — so the fixture/naive/correct columns in §1 hold
