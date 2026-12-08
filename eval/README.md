@@ -220,6 +220,35 @@ A segment starts at the first call that matches it, so a check re-run after a
 revision does not move the boundary back. Other editors keep no such transcript, so
 the command does not apply to them. It needs `python3`.
 
+### Measuring across models
+
+`--price` applies one price to every response. A run that mixes models — the
+main thread on one model, the subagents on another — or a model whose price
+depends on the prompt's size needs `--price-model` instead (F172):
+
+```bash
+eval/bin/devflow-eval tokens run.jsonl \
+  --price-model claude-opus-5-5=4,5,8,0.2,20 \
+  --price-model 'claude-haiku-5-5=0.1,0.125,0.2,0.01,0.5@100000:0.5,0.625,1,0.05,2.5'
+```
+
+Each response is priced by the model it records (`message.model`, matched
+exactly or as a prefix). The optional `@THRESHOLD:` vector applies when that
+response's prompt (input, cache writes and cache reads) is over THRESHOLD
+tokens. A response from a model with no price stops the command (exit 2)
+instead of costing zero; `--price`, when also given, covers every model
+`--price-model` does not name. The output names the models of the main thread
+and of the subagents, and `compare` adds each arm's main-thread model, so a
+table never mixes models without saying so (F176).
+
+Prices are passed, not built in, because they change. The example uses the
+values on platform.claude.com → *Pricing* as of 2026-12-07: input, 5-minute
+cache write, 1-hour cache write, cache read, output, in USD per million tokens.
+
+**To force a model** for a run, start its session (or subagent) on that model
+and check the transcript: every response of the run and of its subagents must
+record it. A run whose transcript names another model does not count.
+
 ## Comparing versions
 
 A wave that changes verification is worth its cost only if the **outcome** moves.
