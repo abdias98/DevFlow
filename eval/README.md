@@ -71,6 +71,7 @@ eval/bin/devflow-eval list
 eval/bin/devflow-eval init  <task-id|task-dir> <dest-dir> [--reference <name>]
 eval/bin/devflow-eval score <task-id|task-dir> <result-dir>
 eval/bin/devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
+eval/bin/devflow-eval install <dest-dir> [--editor <profile>]
 eval/bin/devflow-eval screen <task-id|task-dir> <result-dir>... [--min-fail N]
 eval/bin/devflow-eval compare <task-id|task-dir> --arm <name> <result-dir>... --arm <name> <result-dir>... \
                       [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT]
@@ -227,8 +228,15 @@ To find out, hold everything but the framework constant:
 1. **Same tasks, same prompts.** Use the exact prompt in `task.md`; add nothing.
 2. **Same model and editor** for every version. A different model measures the
    model, not the framework.
-3. **Install the version under test** (`install.sh` from that commit) before the
-   `/devflow-feature` run; the bare run needs no framework.
+3. **Install the version under test** before the `/devflow-feature` run:
+   `devflow-eval install <dir>` runs this checkout's `install.sh` into an isolated
+   `HOME` under `<dir>` and prints where the skills, `devflow-ctl` and
+   `DEVFLOW_HOME` landed. Point the run at those skills, never at the repo's
+   `.agents/skills/`: only an install maps the tool names, resolves
+   `{{SKILLS_DIR}}` and writes the capabilities file — without it `capabilities`
+   reports `unknown` and Packed Mode falls back to sequential (F173; the Wave
+   27–29 pilots ran the repo's skills and overrode this by hand). The bare run
+   needs no framework.
 4. Seed, run and score each workspace as in *The measurement loop*. Record the
    outcome percentage **and the failed checks** — the failed check says which
    defect class the run missed, which the percentage alone does not.

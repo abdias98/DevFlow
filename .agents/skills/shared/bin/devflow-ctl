@@ -1078,6 +1078,20 @@ artifacts_required() {
   esac
 }
 
+# F174: a feature session's Understanding Summary must say who uses the
+# feature and through what, or say "N/A" -- the Critical Friend's V4b group
+# (user-experience.md) is triggered by it. The mode comes from the session's
+# phase-state.md next to context.md; other modes are not checked.
+_artifacts_check_context_of_use() {
+  local path="$1" state mode
+  state="$(dirname "$path")/phase-state.md"
+  [[ -f "$state" ]] || return 0
+  mode="$(awk '/^mode:/{sub(/^mode:[[:space:]]*/,"");print;exit}' "$state")"
+  [[ "$mode" == feature ]] || return 0
+  grep -qiE '^#{1,4} .*Context of Use' "$path" \
+    || fail "artifact '$path' is missing required section(s): Context of Use — a feature's Understanding Summary states the users and interface, or 'N/A — no user-facing interface' (devflow-feature/questions-template.md)"
+}
+
 # If the spec declares a real (non-N/A) Concurrency Strategy, the plan must
 # schedule an actual concurrency test (concurrency.md §2 / devflow-plan Step 4)
 # -- not just a sequential unit test. This is a presence check (does the plan
@@ -1521,7 +1535,8 @@ cmd_artifacts() {
     _artifacts_check_review_coverage "$path"
   fi
   case "$type" in
-    context)                 _artifacts_check_dod "$path" bullets ;;
+    context)                 _artifacts_check_dod "$path" bullets
+                             _artifacts_check_context_of_use "$path" ;;
     feature|bugfix|refactor) _artifacts_check_dod "$path" table
                              _artifacts_check_critical_friend "$path"
                              [[ "$type" == "feature" ]] && _artifacts_check_critical_friend_mode "$path" ;;

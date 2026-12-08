@@ -623,6 +623,26 @@ JS
   [[ "$output" == *"Outcome:** 9/9 = **100%**"* ]]
 }
 
+# ── install: an isolated, real install for behaviour tests (F173) ───────────
+
+@test "install: installs into an isolated HOME and reports skills, CLI and capabilities" {
+  run "$EVAL" install "$BATS_TEST_TMPDIR/inst"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skills:       $BATS_TEST_TMPDIR/inst/home/.claude/commands"* ]]
+  [[ "$output" == *"env          subagents: true"* ]]
+  [ -x "$BATS_TEST_TMPDIR/inst/home/.claude/commands/shared/bin/devflow-ctl" ]
+  ! grep -rq '{{SKILLS_DIR}}' "$BATS_TEST_TMPDIR/inst/home/.claude/commands/devflow-feature/"
+}
+
+@test "install: refuses a non-empty destination and an unknown profile" {
+  mkdir -p "$BATS_TEST_TMPDIR/full" && touch "$BATS_TEST_TMPDIR/full/x"
+  run "$EVAL" install "$BATS_TEST_TMPDIR/full"
+  [ "$status" -eq 2 ]
+  run "$EVAL" install "$BATS_TEST_TMPDIR/new" --editor nope
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"unknown editor profile"* ]]
+}
+
 # ── screen and compare: several runs per task (F170, Wave 29) ────────────────
 
 seed_runs() { # seed_runs <task> <name>:<fixture|naive|correct>...
