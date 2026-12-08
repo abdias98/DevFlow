@@ -519,10 +519,35 @@ tree_of() { awk -F'|' -v id="$1" '$2 ~ " "id" " {gsub(/ /,"",$6); print $6}' "$D
 
 @test "evidence check: without a snapshot it says so and uses the current profile" {
   profile "Test Command" "./bin/pass.sh"
-  "$CTL" evidence run --kind test
   run "$CTL" evidence check --kind test,lint
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 1 ]
   [[ "$output" == *"no Stack Profile snapshot"* ]]
+  [[ "$output" != *"lint:"*"configured when"* ]]
+}
+
+@test "evidence run: the first run takes the snapshot, so a key emptied later fails the check (F169)" {
+  profile "Test Command" "./bin/pass.sh" "Lint Command" "./bin/pass.sh"
+  run "$CTL" evidence run --kind test
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"first evidence run of the session"* ]]
+  [[ "$output" == *"configured kinds test,lint"* ]]
+  run "$CTL" evidence run --kind test
+  [[ "$output" != *"first evidence run"* ]]
+  profile "Test Command" "./bin/pass.sh" "Lint Command" "unknown"
+  run "$CTL" evidence check --kind test,lint
+  [ "$status" -eq 1 ]
+  [[ "$output" != *"no Stack Profile snapshot"* ]]
+  [[ "$output" == *"lint: 'Lint Command' was configured when the Stack Profile was written"* ]]
+}
+
+@test "evidence run: an explicit snapshot taken earlier stands (F169)" {
+  profile "Test Command" "./bin/pass.sh"
+  "$CTL" evidence snapshot >/dev/null
+  profile "Test Command" "./bin/pass.sh" "Lint Command" "./bin/pass.sh"
+  run "$CTL" evidence run --kind test
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"first evidence run"* ]]
+  grep -q '^  default: test$' "$DEVFLOW_SESSION_ROOT/demo/phase-state.md"
 }
 
 @test "evidence check: a failing command whose key was fixed must be re-run" {

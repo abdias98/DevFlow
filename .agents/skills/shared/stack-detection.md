@@ -151,7 +151,7 @@ These keys are **optional** and are filled only from what the project already ha
 
 **NEVER overwrite** fields that were already populated by a prior Architect cycle. Merge incrementally.
 
-**Then snapshot it:** `devflow-ctl evidence snapshot --slug {slug}` (monorepo: `--profile {package}` for each affected package). `devflow-ctl evidence check` compares against this record, so a command that was configured here and emptied later fails the gate instead of silently skipping it.
+**Then snapshot it:** `devflow-ctl evidence snapshot --slug {slug}` (monorepo: `--profile {package}` for each affected package). `devflow-ctl evidence check` compares against this record, so a command that was configured here and emptied later fails the gate instead of silently skipping it. If no snapshot exists yet, the session's first `devflow-ctl evidence run` takes it automatically and says so — the explicit call still matters when the profile is written long before anything runs.
 
 ---
 

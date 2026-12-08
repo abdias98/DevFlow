@@ -1394,7 +1394,13 @@ header "24. Validation Gate dispatch contract"
 #   24.7 every caller in The Request Artifact declares its mode, `full` or
 #        `packed`; a `packed` caller needs the Packed Mode section with its
 #        caps (5 standards per subagent, never more than 2 subagents), and the
-#        Feature Agent's Step 1.5 must dispatch through it (F157).
+#        Feature Agent's Step 1.5 must dispatch through it (F157);
+#   24.8 the Feature Agent's fill-in brief (critical-friend-brief.md) exists
+#        and Step 1.5 links it; it cites the Dimensions and Packed Mode
+#        sections, which must exist; its caps match Packed Mode (5 standards
+#        each, 8 findings, 10 lines); it lists every placeholder; and its
+#        selection table names exactly the standards the dimension and group
+#        rows link — so the brief cannot drift from the definition (F166).
 
 VG_FILE="$SKILLS_DIR/devflow/validation-gate.md"
 VG_CHECKLIST="$SKILLS_DIR/shared/artifact-checklist.md"
@@ -1495,9 +1501,46 @@ if [[ -f "$VG_FILE" && -f "$VG_CHECKLIST" ]]; then
     if [[ -f "$vg_feature" ]] && ! awk '/^### Step 1\.5 /{f=1;print;next} f&&/^### /{exit} f' "$vg_feature" | grep -q 'validation-gate\.md'; then
       fail "devflow-feature/SKILL.md — Step 1.5 does not dispatch through devflow/validation-gate.md → Packed Mode (F157)"
     fi
+    # 24.8
+    vg_brief="$SKILLS_DIR/devflow-feature/critical-friend-brief.md"
+    if [[ ! -f "$vg_brief" ]]; then
+      fail "devflow-feature/critical-friend-brief.md — missing: the Critical Friend's fill-in brief keeps Step 1.5 from searching other documents (F166)"
+    else
+      if [[ -f "$vg_feature" ]] && ! awk '/^### Step 1\.5 /{f=1;print;next} f&&/^### /{exit} f' "$vg_feature" | grep -q 'critical-friend-brief\.md'; then
+        fail "devflow-feature/SKILL.md — Step 1.5 does not link critical-friend-brief.md (F166)"
+      fi
+      for sec in "## Dimensions" "## Packed Mode"; do
+        grep -qF "\"$sec\"" "$vg_brief" \
+          || fail "devflow-feature/critical-friend-brief.md — does not send the subagent to validation-gate.md section '$sec' (F166)"
+        grep -qxF "$sec" "$VG_FILE" \
+          || fail "devflow/validation-gate.md — section '$sec', which critical-friend-brief.md cites, does not exist (F166)"
+      done
+      for cap in "5 standards each" "at most 8 findings" "at most 10 lines"; do
+        grep -qF "$cap" <<< "$vg_packed" \
+          || fail "devflow/validation-gate.md — Packed Mode no longer says '$cap'; update critical-friend-brief.md to match (F166)"
+        grep -qF "$cap" "$vg_brief" \
+          || fail "devflow-feature/critical-friend-brief.md — does not say '$cap', as Packed Mode does (F166)"
+      done
+      for ph in project_root slug n dimensions standards scan_all_output memory_entries environment_facts revision_text; do
+        grep -qF "{$ph}" "$vg_brief" \
+          || fail "devflow-feature/critical-friend-brief.md — placeholder '{$ph}' is missing (F166)"
+      done
+      vg_std_def="$( { grep -E '^\| \*\*V[0-9]+[a-z]? — ' "$VG_FILE" | grep -oE 'shared/standards/[a-z-]+\.md' || true; } | sed 's#.*/##' | sort -u)"
+      vg_std_brief="$( { grep -E '^\| V[0-9]+[a-z]? — ' "$vg_brief" | grep -oE '`[a-z-]+\.md`' || true; } | tr -d '`' | sort -u)"
+      while IFS= read -r st; do
+        [[ -n "$st" ]] || continue
+        grep -qxF "$st" <<< "$vg_std_brief" \
+          || fail "devflow-feature/critical-friend-brief.md — selection table omits '$st', which validation-gate.md's dimensions load (F166)"
+      done <<< "$vg_std_def"
+      while IFS= read -r st; do
+        [[ -n "$st" ]] || continue
+        grep -qxF "$st" <<< "$vg_std_def" \
+          || fail "devflow-feature/critical-friend-brief.md — selection table names '$st', which no validation-gate.md dimension loads (F166)"
+      done <<< "$vg_std_brief"
+    fi
   fi
 
-  [[ $ERRORS -eq $VG_ERRORS_BEFORE ]] && green "Every Validation Gate dimension loads ≤ $VG_MAX_STANDARDS standards, reads neither the conversation nor source code, names the request artifact abstractly, every checklist item has exactly one owner, a Synthesizer writes the report, and every caller declares its mode"
+  [[ $ERRORS -eq $VG_ERRORS_BEFORE ]] && green "Every Validation Gate dimension loads ≤ $VG_MAX_STANDARDS standards, reads neither the conversation nor source code, names the request artifact abstractly, every checklist item has exactly one owner, a Synthesizer writes the report, every caller declares its mode, and the Critical Friend's fill-in brief matches Packed Mode"
 else
   warn "devflow/validation-gate.md or shared/artifact-checklist.md not found — skipping Validation Gate dispatch check (run from the repo root)"
 fi

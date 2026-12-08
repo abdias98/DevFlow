@@ -160,7 +160,7 @@ phase: 1                        # current phase (lifecycle: 1-8, sequential)
 pair_mode: false
 rigor: standard                 # light | standard | deep | maximum — set by the Planner based on task complexity
 branch: none                    # set at the Confirmation Gate
-locked_by: Orchestrator         # agent name | none
+locked_by: Orchestrator         # agent name | none — `init` sets the agent that owns the mode (Feature Agent, Refactorer, ...)
 locked_since: 2026-06-11T10:30:00Z
 gates:                          # lifecycle: validation + confirmation; standalone: plan_approval
   validation: pending           # pending | passed | blocked | accepted-risks
