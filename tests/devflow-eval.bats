@@ -689,8 +689,8 @@ seed_runs() { # seed_runs <task> <name>:<fixture|naive|correct>...
   run env LC_ALL=es_ES.UTF-8 "$EVAL" compare 011-customer-delete-endpoint \
     --arm feature "$BATS_TEST_TMPDIR"/f1 "$BATS_TEST_TMPDIR"/f2 --arm bare "$BATS_TEST_TMPDIR"/b1 "$BATS_TEST_TMPDIR"/b2
   [ "$status" -eq 0 ]
-  [[ "$output" == *"| feature | 2 | 73.0% | 100%, 46% | 1 of 2 | — |"* ]]
-  [[ "$output" == *"| bare | 2 | 46.0% | 46%, 46% | 2 of 2 | — |"* ]]
+  [[ "$output" == *"| feature | — | 2 | 73.0% | 100%, 46% | 1 of 2 | — |"* ]]
+  [[ "$output" == *"| bare | — | 2 | 46.0% | 46%, 46% | 2 of 2 | — |"* ]]
   [[ "$output" == *"| [auth] a DELETE without the admin token is refused and deletes nothing | 1 of 2 | 2 of 2 |"* ]]
 }
 
@@ -702,7 +702,7 @@ seed_runs() { # seed_runs <task> <name>:<fixture|naive|correct>...
   run "$EVAL" compare 011-customer-delete-endpoint --arm bare "$BATS_TEST_TMPDIR"/c1 \
     --cost "$BATS_TEST_TMPDIR/c1=$BATS_TEST_TMPDIR/s.jsonl" --price 4,5,8,0.2,20
   [ "$status" -eq 0 ]
-  [[ "$output" == *"| bare | 1 | 100.0% | 100% | 0 of 1 | \$"*"(1 run) |"* ]]
+  [[ "$output" == *"| bare | unknown | 1 | 100.0% | 100% | 0 of 1 | \$"*"(1 run) |"* ]]
 }
 
 @test "compare: usage errors exit 2" {
@@ -741,6 +741,64 @@ mk_transcript() {
     echo '{"type":"assistant","timestamp":"2026-12-04T10:02:09.000Z","message":{"id":"a2","usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":2000,"output_tokens":50},"content":[{"type":"text","text":"done"}]}}'
   } > "$BATS_TEST_TMPDIR/s/subagents/agent-x.jsonl"
   echo "$t"
+}
+
+# Opus in the main thread, Haiku in a subagent; one Haiku response has a
+# 110,000-token prompt (over Haiku 5.5's 100,000-token tier).
+mk_mixed_transcript() {
+  local t="$BATS_TEST_TMPDIR/m.jsonl"
+  echo '{"type":"assistant","timestamp":"2026-12-07T10:00:01.000Z","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":1000,"output_tokens":100},"content":[{"type":"tool_use","name":"Agent","input":{"description":"V1"}}]}}' > "$t"
+  mkdir -p "$BATS_TEST_TMPDIR/m/subagents"
+  {
+    echo '{"type":"assistant","timestamp":"2026-12-07T10:00:05.000Z","message":{"id":"h1","model":"claude-haiku-5-5-20261001","usage":{"input_tokens":50000,"cache_read_input_tokens":60000,"output_tokens":1000},"content":[]}}'
+    echo '{"type":"assistant","timestamp":"2026-12-07T10:00:09.000Z","message":{"id":"h2","model":"claude-haiku-5-5-20261001","usage":{"input_tokens":1000,"output_tokens":200},"content":[]}}'
+  } > "$BATS_TEST_TMPDIR/m/subagents/agent-h.jsonl"
+  echo "$t"
+}
+
+HAIKU_PRICE='claude-haiku-5-5=0.1,0.125,0.2,0.01,0.5@100000:0.5,0.625,1,0.05,2.5'
+
+@test "tokens --price-model: each response is priced by its model and prompt-size tier (F172)" {
+  requires_python
+  local t; t="$(mk_mixed_transcript)"
+  run "$EVAL" tokens "$t" --price-model claude-opus-5-5=4,5,8,0.2,20 --price-model "$HAIKU_PRICE" --json
+  [ "$status" -eq 0 ]
+  local j="$output"
+  # main 0.0060; haiku 0.0305 (over the tier) + 0.0002 (under it)
+  [ "$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["total"]["cost"], d["phases"][0]["cost_main"], d["phases"][0]["cost_subagents"])' <<<"$j")" = "0.0367 0.006 0.0307" ]
+  [ "$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["models"]["main_model"], list(d["models"]["subagents"]))' <<<"$j")" = "claude-opus-5-5 ['claude-haiku-5-5-20261001']" ]
+}
+
+@test "tokens --price-model: a model with no price is an error; --price covers the rest" {
+  requires_python
+  local t; t="$(mk_mixed_transcript)"
+  run "$EVAL" tokens "$t" --price-model "$HAIKU_PRICE"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"no price for model 'claude-opus-5-5'"* ]]
+  run "$EVAL" tokens "$t" --price-model "$HAIKU_PRICE" --price 4,5,8,0.2,20
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Total cost: 0.04 USD"* ]]
+  [[ "$output" == *"Models: main claude-opus-5-5 ×1; subagents claude-haiku-5-5-20261001 ×2"* ]]
+}
+
+@test "tokens --price-model: malformed specs are usage errors" {
+  requires_python
+  local t; t="$(mk_mixed_transcript)"
+  for bad in "claude-opus-5-5" "=4,5,8,0.2,20" "x=4,5,8" "x=4,5,8,0.2,20@100000" "x=4,5,8,0.2,20@big:1,1,1,1,1"; do
+    run "$EVAL" tokens "$t" --price-model "$bad"
+    [ "$status" -eq 2 ] || { echo "accepted: $bad"; return 1; }
+  done
+}
+
+@test "compare: --price-model prices each run and names its main thread's model (F176)" {
+  requires_node
+  requires_python
+  seed_runs 011-customer-delete-endpoint c1:correct
+  local t; t="$(mk_mixed_transcript)"
+  run "$EVAL" compare 011-customer-delete-endpoint --arm feature "$BATS_TEST_TMPDIR"/c1 \
+    --cost "$BATS_TEST_TMPDIR/c1=$t" --price-model claude-opus-5-5=4,5,8,0.2,20 --price-model "$HAIKU_PRICE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"| feature | claude-opus-5-5 | 1 | 100.0% | 100% | 0 of 1 | \$0.04 (1 run) |"* ]]
 }
 
 @test "tokens: splits calls by phase, counts a response once, and puts a subagent in its phase" {

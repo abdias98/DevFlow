@@ -22,6 +22,7 @@
 #   devflow-eval screen <task-dir> <result-dir>... [--min-fail N]
 #   devflow-eval compare <task-dir> --arm <name> <result-dir>... --arm <name> <result-dir>...
 #                        [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT]
+#                        [--price-model MODEL=IN,CW5,CW1H,CR,OUT[@THRESHOLD:...]]...
 #
 # `init` seeds a result workspace from the task's fixture/ (the starting
 # project a run modifies). --reference overlays reference/<name>/ on top — a
@@ -43,8 +44,8 @@
 #
 # `compare` scores several runs per arm (e.g. feature vs bare) and prints,
 # per arm, the mean outcome, each run's outcome, how many runs failed each
-# outcome check, and — with --cost and --price — the mean cost from each run's
-# transcript. It declares no winner: with 3 runs per arm the per-run counts
+# outcome check, and — with --cost and --price/--price-model — the mean cost
+# and the model each run's main thread used, from its transcript. It declares no winner: with 3 runs per arm the per-run counts
 # matter more than the mean. Exit 0 unless usage error.
 #
 # Exit (score): 0 = score >= task threshold; 1 = below threshold; 2 = usage error.
@@ -467,15 +468,16 @@ cmd_screen() {
 }
 
 cmd_compare() {
-  local task_dir="${1:-}" price="" arm="" usage
-  usage="usage: devflow-eval compare <task-dir> --arm <name> <result-dir>... [--arm <name> <result-dir>...] [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT]"
+  local task_dir="${1:-}" arm="" usage
+  usage="usage: devflow-eval compare <task-dir> --arm <name> <result-dir>... [--arm <name> <result-dir>...] [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT] [--price-model MODEL=...]..."
   [[ -n "$task_dir" ]] || die "$usage"
   shift
-  local -a arms=() run_arm=() run_dir=() cost_dir=() cost_tx=()
+  local -a arms=() run_arm=() run_dir=() cost_dir=() cost_tx=() price_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --arm)   arm="${2:-}"; [[ -n "$arm" && "$arm" != -* ]] || die "--arm needs a name"; arms+=("$arm"); shift 2 ;;
-      --price) price="${2:-}"; [[ -n "$price" ]] || die "--price needs IN,CW5,CW1H,CR,OUT"; shift 2 ;;
+      --price) [[ -n "${2:-}" ]] || die "--price needs IN,CW5,CW1H,CR,OUT"; price_args+=(--price "$2"); shift 2 ;;
+      --price-model) [[ -n "${2:-}" ]] || die "--price-model needs MODEL=IN,CW5,CW1H,CR,OUT"; price_args+=(--price-model "$2"); shift 2 ;;
       --cost)
         [[ "${2:-}" == *=* ]] || die "--cost needs <result-dir>=<transcript.jsonl>"
         cost_dir+=("${2%%=*}"); cost_tx+=("${2#*=}"); shift 2 ;;
@@ -486,37 +488,39 @@ cmd_compare() {
     esac
   done
   [[ ${#run_dir[@]} -gt 0 ]] || die "$usage"
-  [[ ${#cost_dir[@]} -eq 0 || -n "$price" ]] || die "--cost needs --price (the cost is computed with devflow-eval tokens)"
+  [[ ${#cost_dir[@]} -eq 0 || ${#price_args[@]} -gt 0 ]] || die "--cost needs --price or --price-model (the cost is computed with devflow-eval tokens)"
   if [[ ${#cost_dir[@]} -gt 0 ]]; then
     command -v python3 >/dev/null 2>&1 || die "--cost needs python3"
   fi
   task_dir="$(resolve_task "$task_dir")" || exit 2
   local id; id="$(task_meta "$task_dir/task.md" id)"
 
-  # One TSV row per run: arm, run, outcome, cost, failed checks (';'-joined).
-  local rows="" i j d summary pct failed cost tx
+  # One TSV row per run: arm, run, outcome, cost, failed checks (';'-joined),
+  # the main thread's model.
+  local rows="" i j d summary pct failed cost tx model costline
   for i in "${!run_dir[@]}"; do
     d="${run_dir[$i]}"
     [[ -d "$d" ]] || die "result workspace not found: $d"
     summary="$(_run_summary "$task_dir" "$d")" || exit 2
     pct="$(head -1 <<< "$summary")"
     failed="$(tail -n +2 <<< "$summary" | paste -sd ';' -)"
-    cost="-"
+    cost="-"; model="-"
     for j in "${!cost_dir[@]}"; do
       [[ "${cost_dir[$j]%/}" == "${d%/}" ]] || continue
       tx="${cost_tx[$j]}"
       [[ -f "$tx" ]] || die "transcript not found: $tx"
-      cost="$(python3 "$SELF_DIR/devflow-tokens.py" "$tx" --price "$price" --json \
-              | python3 -c 'import json,sys; print("%.2f" % json.load(sys.stdin)["total"]["cost"])')" \
+      costline="$(python3 "$SELF_DIR/devflow-tokens.py" "$tx" "${price_args[@]}" --json \
+              | python3 -c 'import json,sys; d=json.load(sys.stdin); print("%.2f\t%s" % (d["total"]["cost"], d["models"]["main_model"] or "-"))')" \
         || die "could not read the cost of $tx"
+      cost="${costline%%$'\t'*}"; model="${costline#*$'\t'}"
     done
-    rows+="${run_arm[$i]}"$'\t'"$(basename "$d")"$'\t'"$pct"$'\t'"$cost"$'\t'"$failed"$'\n'
+    rows+="${run_arm[$i]}"$'\t'"$(basename "$d")"$'\t'"$pct"$'\t'"$cost"$'\t'"$failed"$'\t'"$model"$'\n'
   done
 
   echo "# Comparison — ${id:-$(basename "$task_dir")}"
   echo
-  echo "| Arm | Runs | Mean outcome | Outcome per run | Runs with a failed outcome check | Mean cost |"
-  echo "|-----|:----:|:------------:|-----------------|:--------------------------------:|:---------:|"
+  echo "| Arm | Model | Runs | Mean outcome | Outcome per run | Runs with a failed outcome check | Mean cost |"
+  echo "|-----|-------|:----:|:------------:|-----------------|:--------------------------------:|:---------:|"
   local a
   for a in $(printf '%s\n' "${arms[@]}" | awk '!seen[$0]++'); do
     LC_ALL=C awk -F'\t' -v a="$a" '
@@ -525,12 +529,13 @@ cmd_compare() {
         if ($3 != "n/a") { sum += $3; scored++ }
         if ($5 != "") failing++
         if ($4 != "-") { csum += $4; costed++ }
+        if ($6 != "-" && !(($6) in seen)) { seen[$6] = 1; models = models (models ? ", " : "") $6 }
       }
       END {
         if (!n) exit
         mean = scored ? sprintf("%.1f%%", sum / scored) : "n/a"
         cost = costed ? sprintf("$%.2f (%d run%s)", csum / costed, costed, costed == 1 ? "" : "s") : "—"
-        printf "| %s | %d | %s | %s | %d of %d | %s |\n", a, n, mean, runs, failing + 0, n, cost
+        printf "| %s | %s | %d | %s | %s | %d of %d | %s |\n", a, (models ? models : "—"), n, mean, runs, failing + 0, n, cost
       }' <<< "$rows"
   done
   echo

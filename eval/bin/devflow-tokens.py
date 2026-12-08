@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Token use of a DevFlow run, per phase, from a Claude Code transcript.
 
-Usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
+Usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT]
+                           [--price-model MODEL=IN,CW5,CW1H,CR,OUT[@THRESHOLD:IN,CW5,CW1H,CR,OUT]]...
+                           [--split standalone] [--json]
 
 Claude Code only: it reads the session JSONL Claude Code writes under
 ~/.claude/projects/<project>/<session>.jsonl and the subagent transcripts in
@@ -28,6 +30,17 @@ devflow-ctl call that matches it and lasts until the next segment's call:
 --price takes USD per million tokens for: base input, 5-minute cache write,
 1-hour cache write, cache read, output — copy them from the provider's pricing
 page for the model the run used. Without it, only token counts are printed.
+
+--price-model prices each response by the model it records (`message.model`),
+so a run that mixes models — Opus in the main thread, Haiku in the subagents —
+is priced right (F172). MODEL matches the recorded id exactly or as a prefix
+(`claude-haiku-5-5` matches `claude-haiku-5-5-20261001`; the longest match
+wins). An optional `@THRESHOLD:` vector applies to a response whose prompt
+(input + cache writes + cache reads) is over THRESHOLD tokens — Claude Haiku
+5.5 prices prompts over 100,000 tokens higher. A response from a model with no
+price is an error, never a silent zero. --price, when also given, prices any
+model --price-model does not name. Prices are passed, never built in: they
+change; copy them from the provider's pricing page.
 
 Exit: 0 = report printed; 2 = usage error or unreadable transcript.
 """
@@ -83,7 +96,8 @@ def responses(rows):
         content = m.get("content") if isinstance(m.get("content"), list) else []
         tools = [c for c in content if isinstance(c, dict) and c.get("type") == "tool_use"]
         if rid not in seen:
-            seen[rid] = {"ts": d.get("timestamp", ""), "usage": m.get("usage") or {}, "tools": []}
+            seen[rid] = {"ts": d.get("timestamp", ""), "usage": m.get("usage") or {}, "tools": [],
+                         "model": m.get("model") or ""}
             order.append(rid)
         seen[rid]["usage"] = m.get("usage") or seen[rid]["usage"]
         seen[rid]["tools"].extend(tools)
@@ -110,19 +124,91 @@ def prompt_size(u):
 
 
 def empty():
-    return {k: 0 for k in FIELDS}
+    acc = {k: 0 for k in FIELDS}
+    acc["cost"] = 0.0
+    acc["models"] = {}
+    return acc
 
 
-def add(acc, usage):
+def vector_cost(s, price):
+    p_in, p_cw5, p_cw1h, p_cr, p_out = price
+    return (s["input"] * p_in + s["cache_write_5m"] * p_cw5 + s["cache_write_1h"] * p_cw1h
+            + s["cache_read"] * p_cr + s["output"] * p_out) / 1e6
+
+
+class Pricer:
+    """Prices one response: by its model (--price-model), else --price."""
+
+    def __init__(self, default, by_model):
+        self.default = default
+        self.by_model = by_model  # {prefix: (vector, threshold or None, vector over)}
+
+    def enabled(self):
+        return self.default is not None or bool(self.by_model)
+
+    def response_cost(self, model, usage):
+        s = split_usage(usage)
+        if not any(s.values()):
+            return 0.0
+        match = max((k for k in self.by_model if model == k or model.startswith(k)), key=len, default=None)
+        if match is not None:
+            base, threshold, over = self.by_model[match]
+            vec = over if threshold is not None and prompt_size(usage) > threshold else base
+            return vector_cost(s, vec)
+        if self.default is not None:
+            return vector_cost(s, self.default)
+        die("no price for model '%s' — add --price-model %s=IN,CW5,CW1H,CR,OUT (or --price for every model)"
+            % (model or "?", model or "MODEL"))
+
+
+def add(acc, resp, pricer):
+    usage = resp["usage"]
     acc["calls"] += 1
     for k, v in split_usage(usage).items():
         acc[k] += v
+    model = resp.get("model") or "unknown"
+    if model != "<synthetic>":
+        acc["models"][model] = acc["models"].get(model, 0) + 1
+    if pricer.enabled():
+        acc["cost"] += pricer.response_cost(model, usage)
 
 
-def cost(acc, price):
-    p_in, p_cw5, p_cw1h, p_cr, p_out = price
-    return (acc["input"] * p_in + acc["cache_write_5m"] * p_cw5 + acc["cache_write_1h"] * p_cw1h
-            + acc["cache_read"] * p_cr + acc["output"] * p_out) / 1e6
+def parse_vector(text, flag):
+    try:
+        v = [float(x) for x in text.split(",")]
+    except ValueError:
+        die("%s values must be numbers (USD per million tokens)" % flag)
+    if len(v) != 5:
+        die("%s needs five values: IN,CW5,CW1H,CR,OUT" % flag)
+    return v
+
+
+def parse_price_model(arg):
+    if "=" not in arg:
+        die("--price-model needs MODEL=IN,CW5,CW1H,CR,OUT[@THRESHOLD:IN,CW5,CW1H,CR,OUT]")
+    model, spec = arg.split("=", 1)
+    if not model:
+        die("--price-model needs a model id before '='")
+    threshold, over = None, None
+    if "@" in spec:
+        spec, tier = spec.split("@", 1)
+        if ":" not in tier:
+            die("--price-model tier needs @THRESHOLD:IN,CW5,CW1H,CR,OUT")
+        t, ov = tier.split(":", 1)
+        try:
+            threshold = int(t)
+        except ValueError:
+            die("--price-model threshold must be a whole number of tokens")
+        over = parse_vector(ov, "--price-model")
+    return model, (parse_vector(spec, "--price-model"), threshold, over)
+
+
+def merge(dst, src):
+    for k in FIELDS:
+        dst[k] += src[k]
+    dst["cost"] += src["cost"]
+    for m, n in src["models"].items():
+        dst["models"][m] = dst["models"].get(m, 0) + n
 
 
 def phase_of(ts, markers, start="0"):
@@ -135,18 +221,20 @@ def phase_of(ts, markers, start="0"):
 
 def main(argv):
     path, price, as_json, split = None, None, False, None
+    by_model = {}
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--price":
             if i + 1 >= len(argv):
                 die("--price needs IN,CW5,CW1H,CR,OUT")
-            try:
-                price = [float(x) for x in argv[i + 1].split(",")]
-            except ValueError:
-                die("--price values must be numbers (USD per million tokens)")
-            if len(price) != 5:
-                die("--price needs five values: IN,CW5,CW1H,CR,OUT")
+            price = parse_vector(argv[i + 1], "--price")
+            i += 2
+        elif a == "--price-model":
+            if i + 1 >= len(argv):
+                die("--price-model needs MODEL=IN,CW5,CW1H,CR,OUT[@THRESHOLD:IN,CW5,CW1H,CR,OUT]")
+            model, entry = parse_price_model(argv[i + 1])
+            by_model[model] = entry
             i += 2
         elif a == "--split":
             if i + 1 >= len(argv) or argv[i + 1] not in SPLITS:
@@ -162,7 +250,9 @@ def main(argv):
             path = a
             i += 1
     if not path:
-        die("usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]")
+        die("usage: devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--price-model MODEL=...]... [--split standalone] [--json]")
+    pricer = Pricer(price, by_model)
+    priced = pricer.enabled()
     if not os.path.isfile(path):
         die("transcript not found: %s" % path)
 
@@ -202,7 +292,7 @@ def main(argv):
 
     for r in main_resp:
         b = bucket(phase_of(r["ts"], markers, start))
-        add(b["main"], r["usage"])
+        add(b["main"], r, pricer)
         size = prompt_size(r["usage"])
         if b["ctx_first"] is None:
             b["ctx_first"] = size
@@ -217,7 +307,7 @@ def main(argv):
         b["subagents"] += 1
         tools = 0
         for r in resp:
-            add(b["sub"], r["usage"])
+            add(b["sub"], r, pricer)
             tools += len(r["tools"])
         b["sub_max_tools"] = max(b["sub_max_tools"], tools)
 
@@ -228,37 +318,44 @@ def main(argv):
             return 0.0
     order.sort(key=key)
 
+    def public(acc):
+        return {k: acc[k] for k in FIELDS}
+
     total = {"main": empty(), "sub": empty()}
     rows = []
     for ph in order:
         b = phases[ph]
         for side in ("main", "sub"):
-            for k in FIELDS:
-                total[side][k] += b[side][k]
+            merge(total[side], b[side])
         row = {
             "phase": ph,
-            "main": b["main"],
+            "main": public(b["main"]),
             "subagents": b["subagents"],
-            "subagent_tokens": b["sub"],
+            "subagent_tokens": public(b["sub"]),
             "subagent_max_tool_calls": b["sub_max_tools"],
             "main_context_growth": (b["ctx_last"] or 0) - (b["ctx_first"] or 0),
         }
-        if price:
-            row["cost_main"] = round(cost(b["main"], price), 4)
-            row["cost_subagents"] = round(cost(b["sub"], price), 4)
+        if priced:
+            row["cost_main"] = round(b["main"]["cost"], 4)
+            row["cost_subagents"] = round(b["sub"]["cost"], 4)
         rows.append(row)
 
+    def majority(models):
+        return max(sorted(models), key=lambda m: models[m]) if models else None
+
+    models = {"main": total["main"]["models"], "subagents": total["sub"]["models"],
+              "main_model": majority(total["main"]["models"])}
     if as_json:
-        out = {"transcript": path, "phases": rows,
-               "total": {"main": total["main"], "subagents": total["sub"]}}
-        if price:
-            out["total"]["cost"] = round(cost(total["main"], price) + cost(total["sub"], price), 4)
+        out = {"transcript": path, "phases": rows, "models": models,
+               "total": {"main": public(total["main"]), "subagents": public(total["sub"])}}
+        if priced:
+            out["total"]["cost"] = round(total["main"]["cost"] + total["sub"]["cost"], 4)
         print(json.dumps(out, indent=2))
         return 0
 
     head = "| Phase | Calls | Cache write | Cache read | Output | Context growth | Subagents | Subagent tokens | Max subagent tool calls |"
     sep = "|:-----:|------:|------------:|-----------:|-------:|---------------:|----------:|----------------:|------------------------:|"
-    if price:
+    if priced:
         head += " Cost (USD) |"
         sep += "-----------:|"
     print("Token use per DevFlow phase — %s" % os.path.basename(path))
@@ -272,12 +369,16 @@ def main(argv):
             row["phase"], m["calls"], m["cache_write_5m"] + m["cache_write_1h"], m["cache_read"],
             m["output"], row["main_context_growth"], row["subagents"], sub_total,
             row["subagent_max_tool_calls"])
-        if price:
+        if priced:
             line += " %.2f |" % (row["cost_main"] + row["cost_subagents"])
         print(line)
-    if price:
+    print()
+    print("Models: main %s; subagents %s" % (
+        ", ".join("%s ×%d" % (m, n) for m, n in sorted(total["main"]["models"].items())) or "—",
+        ", ".join("%s ×%d" % (m, n) for m, n in sorted(total["sub"]["models"].items())) or "—"))
+    if priced:
         print()
-        print("Total cost: %.2f USD" % (cost(total["main"], price) + cost(total["sub"], price)))
+        print("Total cost: %.2f USD" % (total["main"]["cost"] + total["sub"]["cost"]))
     return 0
 
 
