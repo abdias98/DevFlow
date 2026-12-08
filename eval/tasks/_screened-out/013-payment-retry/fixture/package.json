@@ -1,0 +1,11 @@
+{
+  "name": "shop-orders",
+  "version": "2.3.0",
+  "private": true,
+  "description": "Orders and checkout service for the storefront.",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "relay",
+  "version": "2.3.0",
+  "private": true,
+  "description": "Reminders API and e-mail digest worker",
+  "bin": { "relay": "src/cli/relay.js" },
+  "scripts": {
+    "start": "node src/api/server.js",
+    "worker": "node src/worker/run.js",
+    "test": "node --test test/"
+  },
+  "engines": { "node": ">=18" }
+}

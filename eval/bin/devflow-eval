@@ -18,6 +18,9 @@
 #   devflow-eval init  <task-dir> <dest-dir> [--reference <name>]
 #   devflow-eval score <task-dir> <result-dir>
 #   devflow-eval tokens <transcript.jsonl> [--price IN,CW5,CW1H,CR,OUT] [--split standalone] [--json]
+#   devflow-eval screen <task-dir> <result-dir>... [--min-fail N]
+#   devflow-eval compare <task-dir> --arm <name> <result-dir>... --arm <name> <result-dir>...
+#                        [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT]
 #
 # `init` seeds a result workspace from the task's fixture/ (the starting
 # project a run modifies). --reference overlays reference/<name>/ on top — a
@@ -27,7 +30,17 @@
 # Claude Code session transcript, subagents included — the measurement behind
 # the cost criteria of a pilot. Needs python3; see devflow-tokens.py.
 #
-# Exit: 0 = score >= task threshold; 1 = below threshold; 2 = usage error.
+# `screen` scores several bare runs of one task and applies the headroom rule
+# (Wave 29, F164): a task is worth keeping only if a bare run fails at least
+# one outcome check in --min-fail of them (default 2). Exit 0 = headroom.
+#
+# `compare` scores several runs per arm (e.g. feature vs bare) and prints,
+# per arm, the mean outcome, each run's outcome, how many runs failed each
+# outcome check, and — with --cost and --price — the mean cost from each run's
+# transcript. It declares no winner: with 3 runs per arm the per-run counts
+# matter more than the mean. Exit 0 unless usage error.
+#
+# Exit (score): 0 = score >= task threshold; 1 = below threshold; 2 = usage error.
 
 set -uo pipefail
 
@@ -357,12 +370,153 @@ PYEOF
   [[ "$passed" == "true" ]]
 }
 
+# ── Several runs: screen and compare (F170) ──────────────────────────────────
+
+# Scores one run and prints "<outcome%|n/a>" then one line per failed outcome
+# check description. The scorecard markdown is the source, so screen/compare
+# see exactly what `score` reports.
+_run_summary() { # _run_summary <task-dir> <result-dir>
+  local out
+  out="$( cmd_score "$1" "$2" 2>&1 )"
+  local pct
+  pct="$(sed -nE 's/^\*\*Outcome:\*\* [0-9]+\/[0-9]+ = \*\*([0-9]+|n\/a)%?\*\*.*/\1/p' <<< "$out" | head -1)"
+  [[ -n "$pct" ]] || die "could not score $2 (task $1)"
+  echo "$pct"
+  sed -nE 's/^\| ❌ \| outcome \| [0-9]+ \| (.*) \|$/\1/p' <<< "$out"
+}
+
+cmd_screen() {
+  local task_dir="${1:-}" min_fail=2 dirs=()
+  [[ -n "$task_dir" ]] || die "usage: devflow-eval screen <task-dir> <result-dir>... [--min-fail N]"
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --min-fail) min_fail="${2:-}"; [[ "$min_fail" =~ ^[1-9][0-9]*$ ]] || die "--min-fail needs a positive integer"; shift 2 ;;
+      -*) die "unknown screen option '$1'" ;;
+      *) dirs+=("$1"); shift ;;
+    esac
+  done
+  [[ ${#dirs[@]} -gt 0 ]] || die "usage: devflow-eval screen <task-dir> <result-dir>... [--min-fail N]"
+  task_dir="$(resolve_task "$task_dir")" || exit 2
+  local id; id="$(task_meta "$task_dir/task.md" id)"
+  echo "# Headroom screen — ${id:-$(basename "$task_dir")}"
+  echo
+  echo "| Run | Outcome | Failed outcome checks |"
+  echo "|-----|:-------:|-----------------------|"
+  local d summary pct failed failing=0
+  for d in "${dirs[@]}"; do
+    [[ -d "$d" ]] || die "result workspace not found: $d"
+    summary="$(_run_summary "$task_dir" "$d")" || exit 2
+    pct="$(head -1 <<< "$summary")"
+    failed="$(tail -n +2 <<< "$summary" | paste -sd ';' - | sed 's/;/; /g')"
+    [[ -n "$failed" ]] && failing=$(( failing + 1 ))
+    echo "| $(basename "$d") | ${pct}$([[ "$pct" != n/a ]] && echo %) | ${failed:-—} |"
+  done
+  echo
+  if (( failing >= min_fail )); then
+    echo "**Headroom:** ✅ $failing of ${#dirs[@]} bare runs failed an outcome check (needed $min_fail) — keep the task"
+    return 0
+  fi
+  echo "**Headroom:** ❌ $failing of ${#dirs[@]} bare runs failed an outcome check (needed $min_fail) — screen it out"
+  return 1
+}
+
+cmd_compare() {
+  local task_dir="${1:-}" price="" arm="" usage
+  usage="usage: devflow-eval compare <task-dir> --arm <name> <result-dir>... [--arm <name> <result-dir>...] [--cost <result-dir>=<transcript.jsonl>]... [--price IN,CW5,CW1H,CR,OUT]"
+  [[ -n "$task_dir" ]] || die "$usage"
+  shift
+  local -a arms=() run_arm=() run_dir=() cost_dir=() cost_tx=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --arm)   arm="${2:-}"; [[ -n "$arm" && "$arm" != -* ]] || die "--arm needs a name"; arms+=("$arm"); shift 2 ;;
+      --price) price="${2:-}"; [[ -n "$price" ]] || die "--price needs IN,CW5,CW1H,CR,OUT"; shift 2 ;;
+      --cost)
+        [[ "${2:-}" == *=* ]] || die "--cost needs <result-dir>=<transcript.jsonl>"
+        cost_dir+=("${2%%=*}"); cost_tx+=("${2#*=}"); shift 2 ;;
+      -*) die "unknown compare option '$1'" ;;
+      *)
+        [[ -n "$arm" ]] || die "result dir '$1' comes before any --arm"
+        run_arm+=("$arm"); run_dir+=("$1"); shift ;;
+    esac
+  done
+  [[ ${#run_dir[@]} -gt 0 ]] || die "$usage"
+  [[ ${#cost_dir[@]} -eq 0 || -n "$price" ]] || die "--cost needs --price (the cost is computed with devflow-eval tokens)"
+  if [[ ${#cost_dir[@]} -gt 0 ]]; then
+    command -v python3 >/dev/null 2>&1 || die "--cost needs python3"
+  fi
+  task_dir="$(resolve_task "$task_dir")" || exit 2
+  local id; id="$(task_meta "$task_dir/task.md" id)"
+
+  # One TSV row per run: arm, run, outcome, cost, failed checks (';'-joined).
+  local rows="" i j d summary pct failed cost tx
+  for i in "${!run_dir[@]}"; do
+    d="${run_dir[$i]}"
+    [[ -d "$d" ]] || die "result workspace not found: $d"
+    summary="$(_run_summary "$task_dir" "$d")" || exit 2
+    pct="$(head -1 <<< "$summary")"
+    failed="$(tail -n +2 <<< "$summary" | paste -sd ';' -)"
+    cost="-"
+    for j in "${!cost_dir[@]}"; do
+      [[ "${cost_dir[$j]%/}" == "${d%/}" ]] || continue
+      tx="${cost_tx[$j]}"
+      [[ -f "$tx" ]] || die "transcript not found: $tx"
+      cost="$(python3 "$SELF_DIR/devflow-tokens.py" "$tx" --price "$price" --json \
+              | python3 -c 'import json,sys; print("%.2f" % json.load(sys.stdin)["total"]["cost"])')" \
+        || die "could not read the cost of $tx"
+    done
+    rows+="${run_arm[$i]}"$'\t'"$(basename "$d")"$'\t'"$pct"$'\t'"$cost"$'\t'"$failed"$'\n'
+  done
+
+  echo "# Comparison — ${id:-$(basename "$task_dir")}"
+  echo
+  echo "| Arm | Runs | Mean outcome | Outcome per run | Runs with a failed outcome check | Mean cost |"
+  echo "|-----|:----:|:------------:|-----------------|:--------------------------------:|:---------:|"
+  local a
+  for a in $(printf '%s\n' "${arms[@]}" | awk '!seen[$0]++'); do
+    LC_ALL=C awk -F'\t' -v a="$a" '
+      $1 == a {
+        n++; runs = runs (runs ? ", " : "") $3 ($3 == "n/a" ? "" : "%")
+        if ($3 != "n/a") { sum += $3; scored++ }
+        if ($5 != "") failing++
+        if ($4 != "-") { csum += $4; costed++ }
+      }
+      END {
+        if (!n) exit
+        mean = scored ? sprintf("%.1f%%", sum / scored) : "n/a"
+        cost = costed ? sprintf("$%.2f (%d run%s)", csum / costed, costed, costed == 1 ? "" : "s") : "—"
+        printf "| %s | %d | %s | %s | %d of %d | %s |\n", a, n, mean, runs, failing + 0, n, cost
+      }' <<< "$rows"
+  done
+  echo
+  echo "| Failed outcome check | $(printf '%s\n' "${arms[@]}" | awk '!seen[$0]++' | paste -sd '|' - | sed 's/|/ | /g') |"
+  echo "|---|$(printf '%s\n' "${arms[@]}" | awk '!seen[$0]++' | sed 's/.*/:-:/' | paste -sd '|' -)|"
+  local checks
+  checks="$(cut -f5 <<< "$rows" | tr ';' '\n' | sed '/^$/d' | awk '!seen[$0]++')"
+  if [[ -z "$checks" ]]; then
+    echo "| (none) | $(printf '%s\n' "${arms[@]}" | awk '!seen[$0]++' | sed 's/.*/0/' | paste -sd '|' - | sed 's/|/ | /g') |"
+  fi
+  local c line
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    line="| $c |"
+    for a in $(printf '%s\n' "${arms[@]}" | awk '!seen[$0]++'); do
+      line+=" $(awk -F'\t' -v a="$a" -v c="$c" '$1 == a { n++; k = split($5, f, ";"); for (i = 1; i <= k; i++) if (f[i] == c) { hit++; break } } END { printf "%d of %d", hit, n }' <<< "$rows") |"
+    done
+    echo "$line"
+  done <<< "$checks"
+  echo
+  echo "_No winner is declared: with few runs per arm, read the per-run counts, not only the mean._"
+}
+
 main() {
   local cmd="${1:-}"; shift || true
   case "$cmd" in
     list)  cmd_list "$@" ;;
     init)  cmd_init "$@" ;;
     score) cmd_score "$@" ;;
+    screen)  cmd_screen "$@" ;;
+    compare) cmd_compare "$@" ;;
     tokens)
       command -v python3 >/dev/null 2>&1 || die "tokens needs python3"
       python3 "$SELF_DIR/devflow-tokens.py" "$@"
@@ -370,7 +524,7 @@ main() {
     ""|-h|--help|help)
       grep '^#' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' | sed '/^!/d'
       ;;
-    *) die "unknown command '$cmd' (list|init|score|tokens)" ;;
+    *) die "unknown command '$cmd' (list|init|score|screen|compare|tokens)" ;;
   esac
 }
 
