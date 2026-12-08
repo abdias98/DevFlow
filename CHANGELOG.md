@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [4.28.0] — 2026-12-07
+
+> **The headroom release.** Every bare run on record had scored 100 % outcome, so the eval could not show whether a verification wave changes a result. Wave 29 built three harder tasks and screened them before use: 3 bare runs each, kept only if at least 2 fail. None passed. In 12 bare runs (the three new tasks and `010`), one check failed once. With this model, a trap a careful reader can find in the affected code is found without the framework. The tasks are archived with their results, and `devflow-eval screen` and `compare` stay for the next attempt. The release also gives `/devflow-feature`'s Critical Friend a fill-in brief, and fixes three gaps in `devflow-ctl` found in the Wave 28 pilot.
+
+### ✨ Added
+
+- **`devflow-eval screen` and `devflow-eval compare` (F170, Wave 29).** The harness compared one run against one. `screen <task> <dirs...>` scores several bare runs and applies the headroom rule: a bare run must fail an outcome check in at least 2 of 3 runs (`--min-fail`), and exit 0 means the task has headroom. `compare <task> --arm <name> <dirs...> ...` prints, for each arm, the mean outcome, each run's outcome, how many runs failed each check and, with `--cost`/`--price`, the mean cost from the transcripts. It declares no winner. Both are locale-safe. `eval/README.md` → *Headroom* describes the protocol.
+- **Three medium-complexity eval candidates, screened out (F164, F165, Wave 29).** `012-account-transfer` (a move that loses the customer when the add step is refused), `013-payment-retry` (a retry that charges twice) and `014-shared-parser-contract` (a caller in another module relying on the old `null`). Each has a fixture of 27–29 files, with the trap in readable code away from the obvious edit. All calibrate. Their 9 bare runs passed every outcome check, and `010` failed 1 of 3, so they live in `eval/tasks/_screened-out/` with a `SCREEN.md` each. They stay calibrated in bats, and `list` skips them.
+- **A fill-in brief for the Feature Agent's Critical Friend (F166, Wave 29).** `devflow-feature/critical-friend-brief.md` puts the standards selection table, the run data and the brief, with its placeholders (including `{project_root}`), on one page, so Step 1.5 no longer searches other documents to build each brief. In the behaviour test the lookups went from about 9 to none. The main thread's cost did not fall: it is set by what the thread writes and caches, about $0.42 per pass. Validator §24.8 keeps the brief consistent with *Packed Mode*: cited sections, caps, placeholders, and exactly the standards the dimensions load. Packed Mode rule 8 now says how a revision that adds a signal re-packs the subagents.
+- **`scope justify <doc> "<reason>" --doc` (F167, Wave 29).** Impact Zone reason 6, API documentation of a touched symbol, could not be used: `scope justify` only accepted files found through imports, which never reach a README. With `--doc` a documentation file (`*.md`, `*.mdx`, `docs/**`) is admitted when it names a Core or Impact Zone file, or when a `` `symbol` `` quoted in the reason appears both in it and in one of those files. Otherwise the command exits 1.
+
+### 🐛 Fixed
+
+- **The session lock names its owner (F168, Wave 29).** `init` wrote `locked_by: Orchestrator` in every session. It now writes the agent that owns the mode: `Feature Agent`, `Refactorer`, `Bug-Fixer` and so on. Lifecycle sessions keep `Orchestrator`.
+- **The first `evidence run` takes the Stack Profile snapshot (F169, Wave 29).** No step of `/devflow-feature` took one, so `evidence check` compared against the profile as it stood at check time, which is what the snapshot exists to prevent. If a session has no snapshot, its first run now takes one and says so. A snapshot taken earlier is kept.
+
+---
+
 ## [4.27.0] — 2026-12-05
 
 > **The Critical Friend release.** `/devflow-feature` checked the request against the standards in the same context that had asked the user's questions, and in 9 measured sessions it never read `security.md`. Its Critical Friend now runs in one or two fresh-context subagents. They reuse the Validation Gate's dimensions in a new packed mode, and a `critical_friend` gate keeps the plan closed while a BLOCK is unresolved. The release also makes the framework state each limit once: verifier thresholds, loop limits, the Validation Gate's return to `pending` after a revision, and the Completed Phases list the Orchestrator checks. `devflow-eval tokens --split standalone` measures what the Critical Friend costs. In the pilot it found the request's flaws and a race condition before any code was written, at about $1.40 per pass.
